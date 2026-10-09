@@ -206,12 +206,11 @@
     <textarea class="review-textarea" id="reviewText" placeholder="Tap a review above or write your own…"></textarea>
   </div>
 
-  <button class="submit-btn hidden" id="submitBtn" onclick="handleSubmit()">Copy &amp; Submit →</button>
-
   <div class="platform-sheet hidden" id="platformSheet">
     <div class="platform-title">Where to post?</div>
-    <div class="platform-sub">Choose one platform · review copied</div>
+    <div class="platform-sub" id="platformSub">Choose one platform to continue.</div>
     <div class="platform-grid" id="platformGrid"></div>
+    <button class="submit-btn" id="submitBtn" type="button" onclick="handleSubmit()" disabled>Copy &amp; Submit →</button>
     <button class="new-review-btn hidden" id="newReviewBtn" type="button" onclick="startNewReview()">Start another review</button>
   </div>
 
@@ -242,13 +241,16 @@
   const errorMsg = document.getElementById("errorMsg");
   const starHint = document.getElementById("starHint");
   const starEls = document.querySelectorAll(".star");
+  const submitBtn = document.getElementById("submitBtn");
   const toast = document.getElementById("toast");
   const newReviewBtn = document.getElementById("newReviewBtn");
 
   let rating = 0;
+  let hasSelectedDraft = false;
   let selectedPlatform = null;
   let platformLocked = false;
   let isRequestInFlight = false;
+  let isSubmitting = false;
 
   document.getElementById("bizName").textContent = BUSINESS.name;
 
@@ -273,6 +275,7 @@
   }
 
   function showError(message) {
+    toast.classList.remove("show");
     errorMsg.textContent = message;
     show("errorMsg");
   }
@@ -288,12 +291,13 @@
       const isSelected = selectedPlatform === key;
       btn.classList.toggle("selected", isSelected);
       btn.setAttribute("aria-disabled", platformLocked && !isSelected ? "true" : "false");
-      if (platformLocked && !isSelected) {
-        btn.disabled = true;
-      } else {
-        btn.disabled = false;
-      }
+      btn.disabled = isSubmitting || (platformLocked && !isSelected);
     });
+    newReviewBtn.disabled = isSubmitting;
+    document.getElementById("platformSub").textContent = selectedPlatform
+      ? `${PLATFORM_LABELS[selectedPlatform]} selected · ready to copy`
+      : "Choose one platform to continue.";
+    submitBtn.disabled = isSubmitting || !hasSelectedDraft || !selectedPlatform || !reviewText.value.trim();
   }
 
   function showToast(message = "✅ Copied! Paste & submit") {
@@ -314,6 +318,7 @@
   starEls.forEach((star) => {
     star.addEventListener("mouseenter", () => highlight(Number(star.dataset.val)));
     star.addEventListener("click", () => {
+      if (isSubmitting) return;
       if (!validateExperience()) return;
       rating = Number(star.dataset.val);
       highlight(rating);
@@ -329,6 +334,10 @@
     if (isRequestInFlight) return;
 
     isRequestInFlight = true;
+    hasSelectedDraft = false;
+    selectedPlatform = null;
+    platformLocked = false;
+    updatePlatformState();
     hideError();
     hide("cardsWrap");
     hide("textareaWrap");
@@ -364,7 +373,6 @@
       hide("aiThinking");
       renderCards(data.reviews);
       show("textareaWrap");
-      show("submitBtn");
     } catch (err) {
       hide("aiThinking");
       const msg = err instanceof Error ? err.message : "Unable to generate reviews right now.";
@@ -386,7 +394,12 @@
       card.addEventListener("click", () => {
         document.querySelectorAll(".review-card").forEach((item) => item.classList.remove("selected"));
         card.classList.add("selected");
+        hasSelectedDraft = true;
         reviewText.value = text;
+        show("textareaWrap");
+        show("platformSheet");
+        show("submitBtn");
+        updatePlatformState();
       });
       scroll.appendChild(card);
     });
@@ -395,47 +408,62 @@
     show("cardsWrap");
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     const text = reviewText.value.trim();
-    if (!text) {
-      showError("Choose or edit a review draft before copying it.");
+    if (!hasSelectedDraft || !selectedPlatform || !text) {
+      showError("Choose a review draft and platform before submitting.");
       reviewText.focus();
       return;
     }
 
     hideError();
-    copyText(text);
-    showToast("✅ Copied! Pick the platform to post on.");
-    platformLocked = false;
-    selectedPlatform = null;
+    const destination = BUSINESS.platforms[selectedPlatform];
+    const platformWindow = window.open("about:blank", "_blank");
+    if (!platformWindow) {
+      showError("Allow pop-ups for this page, then try again.");
+      return;
+    }
+
+    isSubmitting = true;
     updatePlatformState();
-    show("platformSheet");
-    newReviewBtn.classList.remove("hidden");
-    setTimeout(() => document.getElementById("platformSheet").scrollIntoView({ behavior: "smooth", block: "nearest" }), 120);
+    try {
+      try {
+        await copyText(text);
+      } catch (err) {
+        platformWindow.close();
+        showError("Could not copy the review. Please allow clipboard access and try again.");
+        console.error("Review copy failed:", err);
+        return;
+      }
+
+      try {
+        platformWindow.opener = null;
+        platformWindow.location.replace(destination);
+        showToast(`✅ Copied! Opening ${PLATFORM_LABELS[selectedPlatform]}…`);
+        newReviewBtn.classList.remove("hidden");
+      } catch (err) {
+        platformWindow.close();
+        showError("The review was copied, but the selected platform could not be opened.");
+        console.error("Platform opening failed:", err);
+      }
+    } finally {
+      isSubmitting = false;
+      updatePlatformState();
+    }
   }
 
   function openPlatform(key) {
-    if (platformLocked && selectedPlatform !== key) return;
-
-    const text = reviewText.value.trim();
-    if (!text) {
-      showError("Copy a review draft before selecting a platform.");
-      return;
-    }
+    if (isSubmitting || !hasSelectedDraft || platformLocked || !BUSINESS.platforms[key]) return;
 
     selectedPlatform = key;
     platformLocked = true;
     updatePlatformState();
-    copyText(text);
-    showToast(`✅ Opening ${PLATFORM_LABELS[key]}…`);
-    newReviewBtn.classList.remove("hidden");
-    setTimeout(() => {
-      window.open(BUSINESS.platforms[key], "_blank", "noopener,noreferrer");
-    }, 350);
   }
 
   function startNewReview() {
+    if (isSubmitting) return;
     rating = 0;
+    hasSelectedDraft = false;
     selectedPlatform = null;
     platformLocked = false;
     isRequestInFlight = false;
@@ -456,10 +484,14 @@
 
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-      return;
+      return navigator.clipboard.writeText(text).catch((clipboardError) => {
+        if (fallbackCopy(text)) return;
+        throw clipboardError;
+      });
     }
-    fallbackCopy(text);
+    if (!fallbackCopy(text)) {
+      throw new Error("Clipboard copy failed");
+    }
   }
 
   function fallbackCopy(text) {
@@ -467,9 +499,14 @@
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
+    try {
+      return document.execCommand("copy");
+    } finally {
+      document.body.removeChild(ta);
+    }
   }
+
+  reviewText.addEventListener("input", updatePlatformState);
 
   function show(id) {
     document.getElementById(id).classList.remove("hidden");

@@ -20,7 +20,7 @@
 **Files:**
 - Modify: `index.html`
 
-- [ ] **Step 1: Add mobile-only font-size overrides**
+- [x] **Step 1: Add mobile-only font-size overrides**
 
 Append this rule block to the existing `<style>` contents, before `</style>`:
 
@@ -47,10 +47,10 @@ Append this rule block to the existing `<style>` contents, before `</style>`:
     }
 ```
 
-- [ ] **Step 2: Validate the page at a mobile viewport**
+- [x] **Step 2: Validate the page at a mobile viewport**
 
 Open `index.html` in the browser, set the viewport to 390×844, and confirm the heading, experience field, review cards, submit button, and platform options render with larger text and no horizontal page overflow.
 
-- [ ] **Step 3: Confirm desktop styles are unchanged**
+- [x] **Step 3: Confirm desktop styles are unchanged**
 
 Set the browser viewport to 1280×800 and confirm the mobile media query is inactive and the existing typography/layout remain as before.

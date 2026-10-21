@@ -80,7 +80,7 @@
 
     .textarea-wrap { width: 100%; margin-bottom: 14px; }
     .review-textarea {
-      width: 100%; min-height: 66px;
+      width: 100%; min-height: 150px; max-height: 50vh; overflow-y: auto;
       background: #fff; border: 1px solid #EDE8FF; border-radius: 12px;
       padding: 11px; font-size: 11px; line-height: 1.5; font-weight: 600;
       color: #1a1a2e; font-family: 'Nunito', sans-serif;
@@ -153,9 +153,14 @@
       .experience-label,
       .experience-textarea,
       .draft-title,
-      .review-card,
       .review-textarea,
       .platform-btn { font-size: 14px; }
+      .review-card {
+        width: min(270px, calc(100vw - 80px));
+        min-width: min(270px, calc(100vw - 80px));
+        max-width: min(270px, calc(100vw - 80px));
+        min-height: 180px;
+      }
       .submit-btn,
       .platform-title,
       .error-msg,
@@ -174,7 +179,7 @@
 
   <div class="experience-wrap">
     <label class="experience-label" for="experienceText">What stood out during your visit?</label>
-    <textarea class="experience-textarea" id="experienceText" maxlength="500" placeholder="Food, staff, or anything you remember…"></textarea>
+    <textarea class="experience-textarea" id="experienceText" maxlength="1000" placeholder="Food, staff, or anything you remember…"></textarea>
     <div class="experience-hint">AI drafts from your notes. Edit anything that doesn't match your visit.</div>
   </div>
 
@@ -396,6 +401,7 @@
         card.classList.add("selected");
         hasSelectedDraft = true;
         reviewText.value = text;
+        resizeReviewEditor();
         show("textareaWrap");
         show("platformSheet");
         show("submitBtn");
@@ -406,6 +412,11 @@
 
     document.getElementById("draftCount").textContent = `${reviews.length} draft options`;
     show("cardsWrap");
+  }
+
+  function resizeReviewEditor() {
+    reviewText.style.height = "auto";
+    reviewText.style.height = `${Math.min(reviewText.scrollHeight, window.innerHeight * 0.5)}px`;
   }
 
   async function handleSubmit() {
@@ -506,7 +517,10 @@
     }
   }
 
-  reviewText.addEventListener("input", updatePlatformState);
+  reviewText.addEventListener("input", () => {
+    resizeReviewEditor();
+    updatePlatformState();
+  });
 
   function show(id) {
     document.getElementById(id).classList.remove("hidden");

@@ -30,7 +30,7 @@ class ReviewRequest(BaseModel):
     business_name: str = Field(..., example="Atha")
     location:      str = Field(..., example="Rajendra Nagar, Indore")
     business_type: str = Field(..., example="Restaurant & Café")
-    experience:    str = Field(..., min_length=1, max_length=500)
+    experience:    str = Field(..., min_length=1, max_length=1000)
     rating:        int = Field(..., ge=1, le=5, example=4)
     language:      str = Field(default="english", example="english")  # english | hindi | hinglish
     count:         int = Field(default=30, ge=1, le=30)
@@ -79,13 +79,15 @@ def build_prompt(req: ReviewRequest) -> str:
 Customer's actual visit notes:
 {req.experience}
 
-Write exactly {req.count} different, concise first-person review drafts in {lang} for a {req.rating}-star experience.
+Write exactly {req.count} different first-person review drafts in {lang} for a {req.rating}-star experience.
+Each draft must contain 50-60 words (counted as whitespace-separated tokens), inclusive, and use 2-4 natural sentences.
 
 Tone guidance for {req.rating} stars:
 {star_guidance.get(req.rating, "")}
 
 Rules:
-- Keep each review to 1-2 short sentences.
+- Count words as whitespace-separated tokens and keep every draft within the requested 50-60-word range.
+- Do not pad a draft with repeated phrases to reach the word-count range.
 - Use only facts explicitly present in the customer's notes.
 - Do not invent dishes, staff names, service events, amenities, prices, or other visit details.
 - Vary wording and emphasis without adding unsupported facts.
@@ -137,6 +139,7 @@ async def generate_reviews(req: ReviewRequest):
             not isinstance(reviews, list)
             or len(reviews) != req.count
             or any(not isinstance(item, str) or not item.strip() for item in reviews)
+            or any(not 50 <= len(item.split()) <= 60 for item in reviews)
         ):
             raise ValueError("Model returned an invalid review list")
 

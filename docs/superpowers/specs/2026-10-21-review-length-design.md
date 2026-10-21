@@ -9,6 +9,7 @@ Generate useful, grounded review drafts of 50–60 words and make them comfortab
 - Keep the existing experience → rating → 30 drafts → draft selection → one platform → Copy & Submit flow.
 - Ask for up to 1,000 characters of customer visit notes, matching the browser input limit and FastAPI request validation.
 - Generate 30 rating-appropriate drafts, each containing 50–60 words.
+- Count words as whitespace-separated tokens; punctuation stays attached to its token, so a hyphenated term without spaces counts as one word.
 - Continue using only facts and experience details supplied in the customer's notes. Longer copy must not invent menu items, staff names, service events, amenities, prices, or other visit details.
 - Validate each generated draft's word count on the backend. If a response contains a draft outside the 50–60 word range, return the existing customer-safe generation failure instead of truncating or presenting nonconforming output as valid.
 - Make longer draft cards and the editable review field fit mobile screens, remain readable, and avoid horizontal page overflow.

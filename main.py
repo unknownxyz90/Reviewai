@@ -40,13 +40,15 @@ class ReviewRequest(BaseModel):
     def strip_experience(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("Experience note cannot be blank")
+            raise ValueError("Experience note cannot be blank") 
         return value
 
 class ReviewResponse(BaseModel):
-    reviews: list[str]
+    status: str
+    reviews: list[str] = Field(default_factory=list)
     rating:  int
     language: str
+    message: str | None = None
 
 # ─── Helpers ──────────────────────────────────────────────────
 LANG_MAP = {
@@ -80,22 +82,25 @@ Customer's actual visit notes:
 {req.experience}
 
 Write exactly {req.count} different first-person review drafts in {lang} for a {req.rating}-star experience.
-Each draft must contain 50-60 words (counted as whitespace-separated tokens), inclusive, and use 2-4 natural sentences.
+Each draft must contain 100-120 words (counted as whitespace-separated tokens), inclusive, and use 4-6 natural sentences.
 
 Tone guidance for {req.rating} stars:
 {star_guidance.get(req.rating, "")}
 
 Rules:
-- Count words as whitespace-separated tokens and keep every draft within the requested 50-60-word range.
+- Count words as whitespace-separated tokens and keep every draft within the requested 100-120-word range.
+- If the notes are too sparse to write a natural, non-repetitive long review, return {{"status":"needs_more_details","reviews":[]}} instead of inventing details.
 - Do not pad a draft with repeated phrases to reach the word-count range.
 - Use only facts explicitly present in the customer's notes.
 - Do not invent dishes, staff names, service events, amenities, prices, or other visit details.
 - Vary wording and emphasis without adding unsupported facts.
 - Use simple, natural language without corporate clichés, hashtags, or emojis.
 
-Respond ONLY with a valid JSON array of {req.count} strings.
-No explanation, no markdown, no backticks, no extra text.
-["review1", "review2", "..."]"""
+Respond ONLY with one JSON object:
+{{"status":"ready","reviews":["review1","review2",...]}}
+OR
+{{"status":"needs_more_details","reviews":[]}}
+No explanation, no markdown, no backticks, no extra text."""
 
 # ─── Routes ───────────────────────────────────────────────────
 @app.get("/")
@@ -117,7 +122,7 @@ async def generate_reviews(req: ReviewRequest):
             messages=[
                 {
                     "role": "system",
-                    "content": "You are a helpful assistant that generates realistic customer reviews. Always respond with valid JSON arrays only."
+                    "content": "You are a helpful assistant that generates realistic customer reviews. Always respond with valid JSON in the required schema."
                 },
                 {
                     "role": "user",
@@ -125,7 +130,7 @@ async def generate_reviews(req: ReviewRequest):
                 }
             ],
             temperature=0.8,
-            max_tokens=4096,
+            max_tokens=8192,
         )
 
         raw = completion.choices[0].message.content.strip()
@@ -133,20 +138,42 @@ async def generate_reviews(req: ReviewRequest):
         if raw.startswith("```"):
             raw = raw.removeprefix("```json").removesuffix("```").strip()
 
-        reviews = json.loads(raw)
+        payload = json.loads(raw)
 
-        if (
-            not isinstance(reviews, list)
-            or len(reviews) != req.count
-            or any(not isinstance(item, str) or not item.strip() for item in reviews)
-            or any(not 50 <= len(item.split()) <= 60 for item in reviews)
-        ):
+        if isinstance(payload, list):
+            reviews = payload
+            status = "ready"
+        elif isinstance(payload, dict) and payload.get("status") == "needs_more_details":
+            if payload.get("reviews") is not None and payload.get("reviews") != []:
+                raise ValueError("Model returned invalid needs_more_details payload")
+            return ReviewResponse(
+                status="needs_more_details",
+                reviews=[],
+                rating=req.rating,
+                language=req.language,
+                message="Please add a few details about your visit, such as what you ordered, how it tasted, or what stood out about the service."
+            )
+        elif isinstance(payload, dict) and payload.get("status") == "ready":
+            reviews = payload.get("reviews")
+            status = "ready"
+        elif isinstance(payload, dict) and "reviews" in payload and isinstance(payload.get("reviews"), list):
+            reviews = payload["reviews"]
+            status = "ready"
+        else:
+            raise ValueError("Model returned an invalid review list")
+
+        if not isinstance(reviews, list) or len(reviews) != req.count or any(not isinstance(item, str) or not item.strip() for item in reviews):
+            raise ValueError("Model returned an invalid review list")
+
+        if any(not 100 <= len(item.split()) <= 120 for item in reviews):
             raise ValueError("Model returned an invalid review list")
 
         return ReviewResponse(
+            status=status,
             reviews=[item.strip() for item in reviews],
             rating=req.rating,
-            language=req.language
+            language=req.language,
+            message=None,
         )
 
     except Exception as e:

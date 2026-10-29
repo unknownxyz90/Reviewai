@@ -9,9 +9,9 @@ import main
 
 
 class ReviewGenerationModelTests(unittest.TestCase):
-    def test_generates_thirty_reviews_using_only_customer_notes(self):
+    def test_generates_thirty_ready_reviews_using_only_customer_notes(self):
         reviews = [
-            " ".join(f"review{index}word{word}" for word in range(50))
+            " ".join(f"review{index}word{word}" for word in range(100))
             for index in range(30)
         ]
         captured = {}
@@ -21,7 +21,9 @@ class ReviewGenerationModelTests(unittest.TestCase):
             return SimpleNamespace(
                 choices=[
                     SimpleNamespace(
-                        message=SimpleNamespace(content=json.dumps(reviews))
+                        message=SimpleNamespace(
+                            content=json.dumps({"status": "ready", "reviews": reviews})
+                        )
                     )
                 ]
             )
@@ -46,6 +48,7 @@ class ReviewGenerationModelTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ready")
         self.assertEqual(len(response.json()["reviews"]), 30)
         user_prompt = next(
             message["content"]
@@ -54,15 +57,15 @@ class ReviewGenerationModelTests(unittest.TestCase):
         )
         self.assertIn("Friendly staff and paneer tikka were good", user_prompt)
         self.assertIn("exactly 30", user_prompt)
-        self.assertIn("50-60 words", user_prompt)
+        self.assertIn("100-120 words", user_prompt)
         self.assertIn("Do not invent", user_prompt)
         self.assertEqual(captured["model"], "openai/gpt-oss-120b")
-        self.assertEqual(captured["max_tokens"], 4096)
+        self.assertEqual(captured["max_tokens"], 8192)
 
-    def test_accepts_reviews_with_fifty_and_sixty_words(self):
+    def test_accepts_reviews_with_one_hundred_and_one_hundred_twenty_words(self):
         reviews = [
-            " ".join(f"fifty{word}" for word in range(50)),
-            " ".join(f"sixty{word}" for word in range(60)),
+            " ".join(f"hundred{word}" for word in range(100)),
+            " ".join(f"hundredtwenty{word}" for word in range(120)),
         ]
         fake_client = SimpleNamespace(
             chat=SimpleNamespace(
@@ -70,7 +73,9 @@ class ReviewGenerationModelTests(unittest.TestCase):
                     create=lambda **kwargs: SimpleNamespace(
                         choices=[
                             SimpleNamespace(
-                                message=SimpleNamespace(content=json.dumps(reviews))
+                                message=SimpleNamespace(
+                                    content=json.dumps({"status": "ready", "reviews": reviews})
+                                )
                             )
                         ]
                     )
@@ -92,12 +97,13 @@ class ReviewGenerationModelTests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "ready")
         self.assertEqual(response.json()["reviews"], reviews)
 
-    def test_rejects_reviews_outside_fifty_to_sixty_words(self):
-        valid_review = " ".join(f"valid{word}" for word in range(50))
+    def test_rejects_reviews_outside_one_hundred_to_one_hundred_twenty_words(self):
+        valid_review = " ".join(f"valid{word}" for word in range(100))
 
-        for word_count in (49, 61):
+        for word_count in (99, 121):
             with self.subTest(word_count=word_count):
                 reviews = [
                     " ".join(f"word{word}" for word in range(word_count)),
@@ -110,7 +116,7 @@ class ReviewGenerationModelTests(unittest.TestCase):
                                 choices=[
                                     SimpleNamespace(
                                         message=SimpleNamespace(
-                                            content=json.dumps(reviews)
+                                            content=json.dumps({"status": "ready", "reviews": reviews})
                                         )
                                     )
                                 ]
@@ -138,9 +144,44 @@ class ReviewGenerationModelTests(unittest.TestCase):
                     "Review generation failed. Please try again.",
                 )
 
+    def test_returns_needs_more_details_when_notes_are_too_sparse(self):
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **kwargs: SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                message=SimpleNamespace(
+                                    content=json.dumps({"status": "needs_more_details", "reviews": []})
+                                )
+                            )
+                        ]
+                    )
+                )
+            )
+        )
+
+        with patch.object(main, "client", fake_client):
+            response = TestClient(main.app).post(
+                "/generate-reviews",
+                json={
+                    "business_name": "Cafe TFC & Restro",
+                    "location": "Rajpur, Barwani, MP",
+                    "business_type": "Cafe & Restaurant",
+                    "experience": "Good place",
+                    "rating": 4,
+                    "count": 30,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "needs_more_details")
+        self.assertEqual(response.json()["reviews"], [])
+        self.assertIn("Please add a few details", response.json()["message"])
+
     def test_accepts_notes_up_to_one_thousand_characters(self):
         calls = []
-        reviews = [" ".join(f"word{word}" for word in range(50))]
+        reviews = [" ".join(f"word{word}" for word in range(100))]
 
         def create_completion(**kwargs):
             calls.append(kwargs)

@@ -66,9 +66,9 @@
     .cards-scroll::-webkit-scrollbar { height: 0; }
     .draft-count { font-size: 9px; text-align: center; color: #9B8EC4; }
     .review-card {
-      min-width: 205px; max-width: 205px; min-height: 78px; flex-shrink: 0; scroll-snap-align: start;
+      min-width: 240px; max-width: 240px; min-height: 110px; flex-shrink: 0; scroll-snap-align: start;
       background: #fff; border: 1px solid #EDE8FF; border-radius: 13px;
-      padding: 11px; font-size: 11px; line-height: 1.5; font-weight: 700;
+      padding: 12px; font-size: 12px; line-height: 1.6; font-weight: 700;
       color: #1a1a2e; cursor: pointer;
       transition: border-color .12s, transform .1s;
       box-shadow: 0 2px 12px rgba(107,78,255,0.06);
@@ -96,7 +96,7 @@
       cursor: pointer; letter-spacing: 0.2px;
       box-shadow: 0 4px 20px rgba(107,78,255,0.3);
       transition: opacity .15s, transform .1s; margin-bottom: 10px;
-    }
+    } 
     .submit-btn:active { transform: scale(0.97); opacity: 0.9; }
     .submit-btn:disabled { cursor: not-allowed; opacity: .55; }
 
@@ -137,6 +137,13 @@
       font-size: 13px; font-weight: 700; color: #E8622A;
       text-align: center; margin-bottom: 12px;
     }
+    .details-msg {
+      width: 100%; padding: 12px 14px;
+      border: 1px solid #DCD3FF; border-radius: 12px;
+      background: #FCFAFF; color: #51418A;
+      font-size: 14px; font-weight: 700; line-height: 1.55;
+      text-align: center; margin-bottom: 12px;
+    }
 
     @keyframes fadeUp  { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
     @keyframes slideUp { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
@@ -156,14 +163,17 @@
       .review-textarea,
       .platform-btn { font-size: 14px; }
       .review-card {
-        width: min(270px, calc(100vw - 80px));
-        min-width: min(270px, calc(100vw - 80px));
-        max-width: min(270px, calc(100vw - 80px));
-        min-height: 180px;
+        width: min(280px, calc(100vw - 64px));
+        min-width: min(280px, calc(100vw - 64px));
+        max-width: min(280px, calc(100vw - 64px));
+        min-height: 120px;
+        font-size: 13px;
+        line-height: 1.7;
       }
       .submit-btn,
       .platform-title,
       .error-msg,
+      .details-msg,
       .thinking-text { font-size: 15px; }
     }
   </style>
@@ -200,6 +210,7 @@
   </div>
 
   <div class="error-msg hidden" id="errorMsg">Something went wrong. Please try again.</div>
+  <div class="details-msg hidden" id="detailsMsg" role="status" aria-live="polite"></div>
 
   <div class="cards-wrap hidden" id="cardsWrap">
     <div class="draft-title">Choose a draft and edit it to match your visit.</div>
@@ -244,6 +255,7 @@
   const experienceText = document.getElementById("experienceText");
   const reviewText = document.getElementById("reviewText");
   const errorMsg = document.getElementById("errorMsg");
+  const detailsMsg = document.getElementById("detailsMsg");
   const starHint = document.getElementById("starHint");
   const starEls = document.querySelectorAll(".star");
   const submitBtn = document.getElementById("submitBtn");
@@ -281,8 +293,15 @@
 
   function showError(message) {
     toast.classList.remove("show");
+    hide("detailsMsg");
     errorMsg.textContent = message;
     show("errorMsg");
+  }
+
+  function showDetails(message) {
+    hideError();
+    detailsMsg.textContent = message;
+    show("detailsMsg");
   }
 
   function hideError() {
@@ -344,6 +363,7 @@
     platformLocked = false;
     updatePlatformState();
     hideError();
+    hide("detailsMsg");
     hide("cardsWrap");
     hide("textareaWrap");
     hide("submitBtn");
@@ -371,6 +391,17 @@
         throw new Error(data.detail || `Request failed (HTTP ${res.status})`);
       }
 
+      if (data.status === "needs_more_details") {
+        hide("aiThinking");
+        hide("cardsWrap");
+        hide("textareaWrap");
+        hide("submitBtn");
+        hide("platformSheet");
+        const prompt = data.message || "To write an authentic review, add one or two specific details about your visit.";
+        showDetails(`${prompt} Add a detail in the note above, then tap your star rating again to try.`);
+        return;
+      }
+
       if (!data.reviews || !Array.isArray(data.reviews) || data.reviews.length === 0) {
         throw new Error("No review drafts were returned.");
       }
@@ -380,6 +411,7 @@
       show("textareaWrap");
     } catch (err) {
       hide("aiThinking");
+      hide("detailsMsg");
       const msg = err instanceof Error ? err.message : "Unable to generate reviews right now.";
       showError(`Could not create reviews: ${msg}`);
       console.error("Review generation failed:", err);
@@ -487,6 +519,7 @@
     hide("submitBtn");
     hide("platformSheet");
     hide("aiThinking");
+    hide("detailsMsg");
     hideError();
     updatePlatformState();
     experienceText.focus();

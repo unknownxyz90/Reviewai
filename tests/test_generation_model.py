@@ -9,9 +9,9 @@ import main
 
 
 class ReviewGenerationModelTests(unittest.TestCase):
-    def test_generates_thirty_ready_reviews_using_only_customer_notes(self):
+    def test_generates_thirty_ready_reviews_from_short_notes_with_restaurant_context(self):
         reviews = [
-            " ".join(f"review{index}word{word}" for word in range(100))
+            " ".join(f"review{index}word{word}" for word in range(50))
             for index in range(30)
         ]
         captured = {}
@@ -38,11 +38,11 @@ class ReviewGenerationModelTests(unittest.TestCase):
             response = TestClient(main.app).post(
                 "/generate-reviews",
                 json={
-                    "business_name": "The Traffic Cafe",
+                    "business_name": "Cafe TFC & Restro",
                     "location": "Rajpur, Barwani, MP",
                     "business_type": "Cafe & Restaurant",
-                    "experience": "Friendly staff and paneer tikka were good",
-                    "rating": 3,
+                    "experience": "food and staff",
+                    "rating": 4,
                     "count": 30,
                 },
             )
@@ -55,17 +55,19 @@ class ReviewGenerationModelTests(unittest.TestCase):
             for message in captured["messages"]
             if message["role"] == "user"
         )
-        self.assertIn("Friendly staff and paneer tikka were good", user_prompt)
+        self.assertIn("food and staff", user_prompt)
         self.assertIn("exactly 30", user_prompt)
-        self.assertIn("100-120 words", user_prompt)
-        self.assertIn("Do not invent", user_prompt)
+        self.assertIn("40-80", user_prompt)
+        self.assertIn("Previous customer review takeaways", user_prompt)
+        self.assertIn("Cold Coffee", user_prompt)
+        self.assertNotIn("needs_more_details", user_prompt)
         self.assertEqual(captured["model"], "openai/gpt-oss-120b")
         self.assertEqual(captured["max_tokens"], 8192)
 
-    def test_accepts_reviews_with_one_hundred_and_one_hundred_twenty_words(self):
+    def test_accepts_reviews_with_forty_and_eighty_words(self):
         reviews = [
-            " ".join(f"hundred{word}" for word in range(100)),
-            " ".join(f"hundredtwenty{word}" for word in range(120)),
+            " ".join(f"forty{word}" for word in range(40)),
+            " ".join(f"eighty{word}" for word in range(80)),
         ]
         fake_client = SimpleNamespace(
             chat=SimpleNamespace(
@@ -90,7 +92,7 @@ class ReviewGenerationModelTests(unittest.TestCase):
                     "business_name": "Cafe TFC & Restro",
                     "location": "Rajpur, Barwani, MP",
                     "business_type": "Cafe & Restaurant",
-                    "experience": "Good food and friendly staff",
+                    "experience": "food and staff",
                     "rating": 4,
                     "count": 2,
                 },
@@ -100,10 +102,10 @@ class ReviewGenerationModelTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "ready")
         self.assertEqual(response.json()["reviews"], reviews)
 
-    def test_rejects_reviews_outside_one_hundred_to_one_hundred_twenty_words(self):
-        valid_review = " ".join(f"valid{word}" for word in range(100))
+    def test_rejects_reviews_outside_forty_to_eighty_words(self):
+        valid_review = " ".join(f"valid{word}" for word in range(50))
 
-        for word_count in (99, 121):
+        for word_count in (39, 81):
             with self.subTest(word_count=word_count):
                 reviews = [
                     " ".join(f"word{word}" for word in range(word_count)),
@@ -132,7 +134,7 @@ class ReviewGenerationModelTests(unittest.TestCase):
                             "business_name": "Cafe TFC & Restro",
                             "location": "Rajpur, Barwani, MP",
                             "business_type": "Cafe & Restaurant",
-                            "experience": "Good food and friendly staff",
+                            "experience": "food and staff",
                             "rating": 4,
                             "count": 2,
                         },
@@ -144,7 +146,7 @@ class ReviewGenerationModelTests(unittest.TestCase):
                     "Review generation failed. Please try again.",
                 )
 
-    def test_returns_needs_more_details_when_notes_are_too_sparse(self):
+    def test_rejects_needs_more_details_payload_for_short_notes(self):
         fake_client = SimpleNamespace(
             chat=SimpleNamespace(
                 completions=SimpleNamespace(
@@ -168,20 +170,92 @@ class ReviewGenerationModelTests(unittest.TestCase):
                     "business_name": "Cafe TFC & Restro",
                     "location": "Rajpur, Barwani, MP",
                     "business_type": "Cafe & Restaurant",
-                    "experience": "Good place",
+                    "experience": "food and staff",
                     "rating": 4,
                     "count": 30,
                 },
             )
 
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(
+            response.json()["detail"],
+            "Review generation failed. Please try again.",
+        )
+
+    def test_load_restaurant_context_handles_matching_and_missing_business(self):
+        matched = main.load_restaurant_context("Cafe TFC & Restro")
+        self.assertIn("Popular menu items:", matched)
+        self.assertIn("Previous customer review takeaways:", matched)
+
+        mismatched = main.load_restaurant_context("Other Cafe")
+        self.assertEqual(mismatched, "")
+
+    def test_auto_language_detection_matches_hinglish_hindi_and_other_languages(self):
+        hinglish_lang, hinglish_instr = main.resolve_language("khana aur staff bahut mast tha", "auto")
+        self.assertEqual(hinglish_lang, "hinglish")
+        self.assertIn("Hinglish", hinglish_instr)
+
+        hindi_lang, hindi_instr = main.resolve_language("खाना और स्टाफ बहुत अच्छा था", "auto")
+        self.assertEqual(hindi_lang, "hindi")
+        self.assertIn("Devanagari", hindi_instr)
+
+        other_lang, other_instr = main.resolve_language("khup chhan jevan", "auto")
+        self.assertEqual(other_lang, "auto")
+        self.assertIn("EXACT same language and script", other_instr)
+
+        explicit_lang, explicit_instr = main.resolve_language("food and staff", "hinglish")
+        self.assertEqual(explicit_lang, "hinglish")
+        self.assertIn("Hinglish", explicit_instr)
+
+    def test_hinglish_auto_request_sets_hinglish_prompt_and_response_language(self):
+        reviews = [" ".join(f"mast{word}" for word in range(45))]
+        captured = {}
+
+        def create_completion(**kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content=json.dumps({"status": "ready", "reviews": reviews})
+                        )
+                    )
+                ]
+            )
+
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=create_completion)
+            )
+        )
+
+        with patch.object(main, "client", fake_client):
+            response = TestClient(main.app).post(
+                "/generate-reviews",
+                json={
+                    "business_name": "Cafe TFC & Restro",
+                    "location": "Rajpur, Barwani, MP",
+                    "business_type": "Cafe & Restaurant",
+                    "experience": "khana aur coffee bahut mast tha",
+                    "rating": 5,
+                    "language": "auto",
+                    "count": 1,
+                },
+            )
+
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["status"], "needs_more_details")
-        self.assertEqual(response.json()["reviews"], [])
-        self.assertIn("Please add a few details", response.json()["message"])
+        self.assertEqual(response.json()["language"], "hinglish")
+        user_prompt = next(
+            message["content"]
+            for message in captured["messages"]
+            if message["role"] == "user"
+        )
+        self.assertIn("Hinglish", user_prompt)
+        self.assertIn("NEVER default back to English", user_prompt)
 
     def test_accepts_notes_up_to_one_thousand_characters(self):
         calls = []
-        reviews = [" ".join(f"word{word}" for word in range(100))]
+        reviews = [" ".join(f"word{word}" for word in range(45))]
 
         def create_completion(**kwargs):
             calls.append(kwargs)

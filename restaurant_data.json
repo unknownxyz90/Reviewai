@@ -1,0 +1,40 @@
+{
+  "business_name": "Cafe TFC & Restro",
+  "location": "Rajpur, Barwani, MP",
+  "business_type": "Cafe & Restaurant",
+  "highlights": {
+    "popular_items": [
+      "Cold Coffee",
+      "Peri-Peri Fries",
+      "White Sauce Pasta",
+      "Paneer Tikka",
+      "Burgers & Sandwiches",
+      "Mocktails & Shakes"
+    ],
+    "ambiance": "Cozy, clean seating with warm lighting, good music, and a chill hangout vibe for friends and families",
+    "service_style": "Polite, welcoming staff and freshly prepared orders",
+    "price_positioning": "Pocket-friendly and good value for money in Rajpur"
+  },
+  "previous_reviews": [
+    {
+      "rating": 5,
+      "summary": "Great hangout spot in Rajpur with really good cold coffee and crispy peri-peri fries. Staff is polite and the seating feels clean and comfortable."
+    },
+    {
+      "rating": 5,
+      "summary": "Loved the pasta and shakes here. Food came fresh and hot, ambiance is nice for spending time with friends, and prices are reasonable."
+    },
+    {
+      "rating": 4,
+      "summary": "Tasty snacks and good coffee. The cafe has a pleasant vibe and friendly staff, though orders can take a little time during busy evening hours."
+    },
+    {
+      "rating": 4,
+      "summary": "Clean place with good music and decent food options. Paneer tikka and sandwiches were fresh, overall a nice cafe experience in Rajpur."
+    },
+    {
+      "rating": 3,
+      "summary": "Food taste and seating are decent for a casual visit, though service speed could be a bit faster when the cafe is crowded."
+    }
+  ]
+}

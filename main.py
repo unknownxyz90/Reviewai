@@ -1,38 +1,138 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
-from groq import Groq
+from groq import AsyncGroq, Groq
+import inspect
 import json
 import logging
 import os
+import re
+import time
+from collections import defaultdict
 from dotenv import load_dotenv
 
 load_dotenv()
 
-logger = logging.getLogger(__name__)
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger = logging.getLogger("reviewai")
 
-app = FastAPI(title="ReviewAI Backend", version="1.0.0")
+app = FastAPI(
+    title="ReviewAI API",
+    version="1.1.0",
+    description="High-performance backend for generating authentic customer reviews using Groq LLMs"
+)
 
-# CORS — frontend ko allow karo
+# ─── CORS Configuration ───────────────────────────────────────
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "*")
+origins = [o.strip() for o in ALLOWED_ORIGINS.split(",") if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Production me apna domain daalo
+    allow_origins=origins,
+    allow_credentials=True if origins != ["*"] else False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Groq client
+# ─── Groq Client Configuration ────────────────────────────────
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+# AsyncGroq provides non-blocking async completion for high concurrency
+client = AsyncGroq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+FALLBACK_GROQ_MODEL = os.getenv("FALLBACK_GROQ_MODEL", "openai/gpt-oss-20b")
+MAX_TOKENS = int(os.getenv("MAX_TOKENS", "8192"))
+TEMPERATURE = float(os.getenv("TEMPERATURE", "0.8"))
+
+# ─── Rate Limiter (In-Memory Sliding Window) ───────────────────
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "25"))
+_rate_limit_records = defaultdict(list)
+
+def is_rate_limited(ip: str) -> bool:
+    """Check if an IP exceeded the allowed requests per minute."""
+    if not ip or ip in ("testclient", "127.0.0.1", "localhost"):
+        return False
+    now = time.time()
+    cutoff = now - 60
+    history = [t for t in _rate_limit_records[ip] if t > cutoff]
+    if len(history) >= RATE_LIMIT_PER_MINUTE:
+        _rate_limit_records[ip] = history
+        return True
+    history.append(now)
+    _rate_limit_records[ip] = history
+    if len(_rate_limit_records) > 1000:
+        stale_ips = [
+            key for key, timestamps in _rate_limit_records.items()
+            if not timestamps or timestamps[-1] <= cutoff
+        ]
+        for key in stale_ips:
+            del _rate_limit_records[key]
+    return False
+
+# ─── Restaurant Context Store ─────────────────────────────────
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+RESTAURANT_DATA_FILE = os.path.join(BASE_DIR, "restaurant_data.json")
+MIN_REVIEW_WORDS = 40
+MAX_REVIEW_WORDS = 80
+
+def load_restaurant_context(business_name: str = "") -> str:
+    """Fetch stored restaurant profile and previous review summaries for prompt grounding."""
+    if not os.path.exists(RESTAURANT_DATA_FILE):
+        return ""
+    try:
+        with open(RESTAURANT_DATA_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Could not load restaurant_data.json: %s", exc)
+        return ""
+
+    if not isinstance(data, dict):
+        return ""
+
+    stored_name = str(data.get("business_name", "")).strip()
+    if business_name and stored_name and stored_name.lower() != business_name.strip().lower():
+        return ""
+
+    lines = []
+    highlights = data.get("highlights")
+    if isinstance(highlights, dict):
+        popular_items = highlights.get("popular_items")
+        if isinstance(popular_items, list) and popular_items:
+            lines.append(f"- Popular menu items: {', '.join(str(x) for x in popular_items)}")
+        for key, label in (
+            ("ambiance", "Ambiance"),
+            ("service_style", "Service style"),
+            ("price_positioning", "Pricing"),
+        ):
+            val = highlights.get(key)
+            if val:
+                lines.append(f"- {label}: {val}")
+
+    prev_reviews = data.get("previous_reviews")
+    if isinstance(prev_reviews, list) and prev_reviews:
+        snippets = []
+        for item in prev_reviews[:5]:
+            if isinstance(item, dict) and item.get("summary"):
+                rating_tag = f"{item['rating']}★" if item.get("rating") else "Past review"
+                snippets.append(f"  * ({rating_tag}) {item['summary']}")
+        if snippets:
+            lines.append("- Previous customer review takeaways:\n" + "\n".join(snippets))
+
+    return "\n".join(lines)
 
 # ─── Request / Response Models ────────────────────────────────
 class ReviewRequest(BaseModel):
-    business_name: str = Field(..., example="Atha")
-    location:      str = Field(..., example="Rajendra Nagar, Indore")
-    business_type: str = Field(..., example="Restaurant & Café")
+    business_name: str = Field(..., example="Cafe TFC & Restro")
+    location:      str = Field(..., example="Rajpur, Barwani, MP")
+    business_type: str = Field(..., example="Cafe & Restaurant")
     experience:    str = Field(..., min_length=1, max_length=1000)
     rating:        int = Field(..., ge=1, le=5, example=4)
-    language:      str = Field(default="english", example="english")  # english | hindi | hinglish
+    language:      str = Field(default="auto", example="auto")  # auto | english | hindi | hinglish | any language
     count:         int = Field(default=30, ge=1, le=30)
 
     @field_validator("experience")
@@ -40,7 +140,7 @@ class ReviewRequest(BaseModel):
     def strip_experience(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("Experience note cannot be blank") 
+            raise ValueError("Experience note cannot be blank")
         return value
 
 class ReviewResponse(BaseModel):
@@ -53,132 +153,218 @@ class ReviewResponse(BaseModel):
 # ─── Helpers ──────────────────────────────────────────────────
 LANG_MAP = {
     "english":  "English",
-    "hindi":    "Hindi",
-    "hinglish": "Hinglish (natural mix of Hindi and English like Indians speak)"
+    "hindi":    "Hindi (in Devanagari script)",
+    "hinglish": "Hinglish (natural mix of Hindi and English in Roman script like Indians speak)"
 }
 
-SENTIMENT_MAP = {
-    1: "very negative and disappointed",
-    2: "somewhat negative and unimpressed",
-    3: "neutral and average",
-    4: "positive and happy",
-    5: "very positive and highly enthusiastic"
+HINGLISH_MARKERS = {
+    "acha", "achha", "accha", "achi", "achhi", "acche", "aur",
+    "badhiya", "badiya", "bahut", "bohot", "bhot", "bekar", "bhaiya", "bhai", "bhi", "bilkul",
+    "ekdum", "ekdam", "gaya", "gayi", "gaye", "hai", "hain", "hota", "hoti", "hote",
+    "hua", "hui", "hue", "jabardast", "zabardast", "jyada", "zyada", "kaafi", "kafi",
+    "kharab", "khana", "khaana", "laga", "lagi", "lagta", "lazeez", "lekin",
+    "mast", "mazaa", "maza", "mein", "nahi", "nhi", "paisa", "pasand",
+    "sahi", "shandar", "shaandar", "swad", "swaad", "tha", "thi", "thoda", "thodi",
+    "vasool", "wasool", "wala", "wali", "wale", "yaha", "yahan", "yeh",
 }
+
+
+def resolve_language(experience: str, requested_language: str) -> tuple[str, str]:
+    """Resolve target output language and prompt instruction, supporting automatic detection."""
+    req_lang = (requested_language or "auto").strip().lower()
+    if req_lang and req_lang != "auto":
+        return req_lang, LANG_MAP.get(req_lang, requested_language.strip())
+
+    # Check for Devanagari or other non-Latin alphabetic scripts
+    if any("\u0900" <= ch <= "\u097f" for ch in experience):
+        return "hindi", "the exact same language and Devanagari script as the customer's short note (e.g. Hindi or Marathi)"
+
+    if any(ord(ch) > 127 and ch.isalpha() for ch in experience):
+        return "auto", "the exact same language and script as the customer's short note"
+
+    tokens = set(re.findall(r"[a-zA-Z]+", experience.lower()))
+    if tokens & HINGLISH_MARKERS:
+        return "hinglish", "Hinglish (natural mix of Hindi and English in Roman script matching the customer's note)"
+
+    return (
+        "auto",
+        "the EXACT same language and script as the customer's short note (if the note is in English, write in English; if the note is in Hinglish or any other Romanized language, write in that exact same language and Roman script)",
+    )
+
 
 def build_prompt(req: ReviewRequest) -> str:
-    lang      = LANG_MAP.get(req.language, "English")
+    _, lang_instruction = resolve_language(req.experience, req.language)
+    restaurant_context = load_restaurant_context(req.business_name)
 
     star_guidance = {
-        1: "Sound strongly disappointed but mention only details present in the customer's notes. If no problem is described, keep the criticism general.",
-        2: "Sound somewhat disappointed but mention only details present in the customer's notes. Do not invent a problem.",
-        3: "Sound balanced and honest, using only details from the customer's notes. Do not invent a positive or negative detail.",
-        4: "Sound genuinely happy and refer only to positive details present in the customer's notes.",
-        5: "Sound very enthusiastic but use only highlights explicitly present in the customer's notes."
+        1: "Sound strongly disappointed, highlighting what went wrong based on the customer's note without exaggerating unrelated areas.",
+        2: "Sound somewhat disappointed, reflecting the customer's note honestly with a constructive tone.",
+        3: "Sound balanced and realistic, mentioning what worked and what felt average based on the customer's note.",
+        4: "Sound genuinely happy and appreciative, highlighting the positive points from the customer's note and the cafe's vibe.",
+        5: "Sound warm and enthusiastic about the visit, focusing on the customer's note and the overall cafe experience."
     }
+
+    context_block = ""
+    if restaurant_context:
+        context_block = f"""
+Restaurant background & previous customer data (provided in English for factual reference only — use for authentic local context that aligns with the customer's note and {req.rating}-star rating, and translate/adapt facts into the target review language):
+{restaurant_context}
+"""
 
     return f"""You are a real Indian customer who just visited "{req.business_name}", a {req.business_type} in {req.location}.
 
-Customer's actual visit notes:
+Customer's short note:
 {req.experience}
-
-Write exactly {req.count} different first-person review drafts in {lang} for a {req.rating}-star experience.
-Each draft must contain 100-120 words (counted as whitespace-separated tokens), inclusive, and use 4-6 natural sentences.
+{context_block}
+Write exactly {req.count} different first-person review drafts in {lang_instruction} for a {req.rating}-star experience.
+Aim for 50-70 words per draft (every draft MUST stay strictly within {MIN_REVIEW_WORDS}-{MAX_REVIEW_WORDS} whitespace-separated words) and use 3-4 natural sentences.
 
 Tone guidance for {req.rating} stars:
 {star_guidance.get(req.rating, "")}
 
 Rules:
-- Count words as whitespace-separated tokens and keep every draft within the requested 100-120-word range.
-- If the notes are too sparse to write a natural, non-repetitive long review, return {{"status":"needs_more_details","reviews":[]}} instead of inventing details.
-- Do not pad a draft with repeated phrases to reach the word-count range.
-- Use only facts explicitly present in the customer's notes.
-- Do not invent dishes, staff names, service events, amenities, prices, or other visit details.
-- Vary wording and emphasis without adding unsupported facts.
-- Use simple, natural language without corporate clichés, hashtags, or emojis.
+- Language matching is mandatory: ALWAYS write every draft in {lang_instruction}. Even though the restaurant background above is in English, NEVER default back to English if the customer wrote in Hinglish, Hindi, or another language.
+- Even when the customer's note is only 2-3 words (for example "food and staff" or "khana mast tha"), ALWAYS generate all {req.count} complete, natural reviews.
+- Center every review on the customer's note and {req.rating}-star rating, and blend in relevant context from the restaurant background & previous customer data (such as ambiance, Rajpur location, service style, or cafe staples) so the review feels genuine and complete.
+- Never contradict the customer's note or {req.rating}-star rating (if the note mentions a negative like "slow service", reflect that clearly and do not praise fast service).
+- Do not invent specific staff names, fake prices, or personal events.
+- Count words as whitespace-separated tokens and keep every draft strictly between {MIN_REVIEW_WORDS} and {MAX_REVIEW_WORDS} words.
+- Vary opening lines, phrasing, and emphasis across all {req.count} drafts.
+- Use simple, natural human language without corporate clichés, hashtags, or emojis.
 
 Respond ONLY with one JSON object:
 {{"status":"ready","reviews":["review1","review2",...]}}
-OR
-{{"status":"needs_more_details","reviews":[]}}
 No explanation, no markdown, no backticks, no extra text."""
 
 # ─── Routes ───────────────────────────────────────────────────
 @app.get("/")
 def root():
+    index_file = os.path.join(BASE_DIR, "index.html")
+    if os.path.exists(index_file):
+        return FileResponse(index_file)
     return {"status": "ReviewAI backend running 🚀"}
+
+@app.get("/465615789_848662040684569_2552862254939855198_n.jpg")
+def logo():
+    logo_file = os.path.join(BASE_DIR, "465615789_848662040684569_2552862254939855198_n.jpg")
+    if os.path.exists(logo_file):
+        return FileResponse(logo_file)
+    raise HTTPException(status_code=404, detail="Logo not found")
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
+def _build_completion_kwargs(model_name: str, req: ReviewRequest) -> dict:
+    """Build Groq chat completion kwargs, lowering reasoning overhead on gpt-oss models."""
+    kwargs = {
+        "model": model_name,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are a helpful assistant that generates realistic customer reviews. Always respond with valid JSON in the required schema."
+            },
+            {
+                "role": "user",
+                "content": build_prompt(req)
+            }
+        ],
+        "temperature": TEMPERATURE,
+        "max_tokens": MAX_TOKENS,
+        "response_format": {"type": "json_object"},
+    }
+    if "gpt-oss" in model_name:
+        kwargs["extra_body"] = {"reasoning_effort": "low"}
+    return kwargs
+
+
+def _extract_valid_reviews(raw: str, requested_count: int) -> list[str]:
+    """Parse and validate generated review drafts from model output."""
+    cleaned = raw.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.removeprefix("```json").removesuffix("```").strip()
+
+    payload = json.loads(cleaned)
+
+    if isinstance(payload, list):
+        reviews = payload
+    elif isinstance(payload, dict) and payload.get("status") == "ready":
+        reviews = payload.get("reviews")
+    elif isinstance(payload, dict) and "reviews" in payload and isinstance(payload.get("reviews"), list) and payload.get("status") != "needs_more_details":
+        reviews = payload["reviews"]
+    else:
+        raise ValueError("Model returned an invalid review list")
+
+    if not isinstance(reviews, list):
+        raise ValueError("Model returned an invalid review list")
+
+    valid_reviews = [
+        item.strip()
+        for item in reviews
+        if isinstance(item, str)
+        and item.strip()
+        and MIN_REVIEW_WORDS <= len(item.split()) <= MAX_REVIEW_WORDS
+    ]
+
+    if requested_count <= 5:
+        if len(reviews) != requested_count or len(valid_reviews) != requested_count:
+            raise ValueError("Model returned an invalid review list")
+        return valid_reviews
+
+    min_acceptable = max(5, int(requested_count * 0.6))
+    if len(valid_reviews) < min_acceptable:
+        raise ValueError("Model returned too few valid reviews")
+    return valid_reviews[:requested_count]
+
+
 @app.post("/generate-reviews", response_model=ReviewResponse)
-async def generate_reviews(req: ReviewRequest):
-    if client is None:
-        raise HTTPException(status_code=500, detail="GROQ_API_KEY is missing. Add it to the .env file before using the API.")
-
-    try:
-        completion = client.chat.completions.create(
-            model="openai/gpt-oss-120b",
-            messages=[
-                {
-                    "role": "system",
-                    "content": "You are a helpful assistant that generates realistic customer reviews. Always respond with valid JSON in the required schema."
-                },
-                {
-                    "role": "user",
-                    "content": build_prompt(req)
-                }
-            ],
-            temperature=0.8,
-            max_tokens=8192,
-        )
-
-        raw = completion.choices[0].message.content.strip()
-
-        if raw.startswith("```"):
-            raw = raw.removeprefix("```json").removesuffix("```").strip()
-
-        payload = json.loads(raw)
-
-        if isinstance(payload, list):
-            reviews = payload
-            status = "ready"
-        elif isinstance(payload, dict) and payload.get("status") == "needs_more_details":
-            if payload.get("reviews") is not None and payload.get("reviews") != []:
-                raise ValueError("Model returned invalid needs_more_details payload")
-            return ReviewResponse(
-                status="needs_more_details",
-                reviews=[],
-                rating=req.rating,
-                language=req.language,
-                message="Please add a few details about your visit, such as what you ordered, how it tasted, or what stood out about the service."
+async def generate_reviews(req: ReviewRequest, request: Request = None):
+    # Rate limit check
+    if request:
+        forwarded_for = request.headers.get("x-forwarded-for", "")
+        client_ip = forwarded_for.split(",")[0].strip() if forwarded_for else (request.client.host if request.client else "")
+        if is_rate_limited(client_ip):
+            logger.warning(f"Rate limit exceeded for IP: {client_ip}")
+            raise HTTPException(
+                status_code=429,
+                detail="Too many review generation requests. Please wait a moment and try again."
             )
-        elif isinstance(payload, dict) and payload.get("status") == "ready":
-            reviews = payload.get("reviews")
-            status = "ready"
-        elif isinstance(payload, dict) and "reviews" in payload and isinstance(payload.get("reviews"), list):
-            reviews = payload["reviews"]
-            status = "ready"
-        else:
-            raise ValueError("Model returned an invalid review list")
 
-        if not isinstance(reviews, list) or len(reviews) != req.count or any(not isinstance(item, str) or not item.strip() for item in reviews):
-            raise ValueError("Model returned an invalid review list")
-
-        if any(not 100 <= len(item.split()) <= 120 for item in reviews):
-            raise ValueError("Model returned an invalid review list")
-
-        return ReviewResponse(
-            status=status,
-            reviews=[item.strip() for item in reviews],
-            rating=req.rating,
-            language=req.language,
-            message=None,
+    if client is None:
+        raise HTTPException(
+            status_code=500,
+            detail="GROQ_API_KEY is missing. Add it to the .env file before using the API."
         )
 
-    except Exception as e:
-        logger.exception("Review generation failed")
-        raise HTTPException(
-            status_code=502,
-            detail="Review generation failed. Please try again.",
-        ) from e
+    models_to_try = [GROQ_MODEL]
+    if FALLBACK_GROQ_MODEL and FALLBACK_GROQ_MODEL != GROQ_MODEL:
+        models_to_try.append(FALLBACK_GROQ_MODEL)
+
+    last_error = None
+    for model_name in models_to_try:
+        try:
+            # Supports both AsyncGroq and synchronous test mocks
+            call = client.chat.completions.create(**_build_completion_kwargs(model_name, req))
+            completion = await call if inspect.isawaitable(call) else call
+            raw = (completion.choices[0].message.content or "").strip()
+            if not raw:
+                raise ValueError(f"Model {model_name} returned empty content")
+
+            reviews = _extract_valid_reviews(raw, req.count)
+            resolved_lang, _ = resolve_language(req.experience, req.language)
+            return ReviewResponse(
+                status="ready",
+                reviews=reviews,
+                rating=req.rating,
+                language=resolved_lang,
+                message=None,
+            )
+        except Exception as exc:
+            last_error = exc
+            logger.warning("Review generation attempt with %s failed: %s", model_name, exc)
+
+    logger.exception("Review generation failed across all models", exc_info=last_error)
+    raise HTTPException(
+        status_code=502,
+        detail="Review generation failed. Please try again.",
+    ) from last_error

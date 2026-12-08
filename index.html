@@ -2,179 +2,587 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-  <title>ReviewAI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5"/>
+  <meta name="theme-color" content="#6B4EFF"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <title>ReviewAI - Cafe TFC &amp; Restro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
     html, body {
       min-height: 100%;
-      background: #F5F0FF;
-      color: #1a1a2e;
-      font-family: 'Nunito', sans-serif;
-      display: flex; flex-direction: column; align-items: center;
+      background: #F6F3FF;
+      color: #1A1A2E;
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
     }
+
     .wrapper {
-      width: 100%; max-width: 400px;
+      width: 100%;
+      max-width: 440px;
       min-height: 100vh;
-      padding: 34px 24px 80px;
-      display: flex; flex-direction: column; align-items: center;
+      padding: 28px 20px 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
-    .business-head { display: flex; flex-direction: column; align-items: center; margin-bottom: 27px; }
-    .business-logo { width: 58px; height: 58px; object-fit: contain; background: #fff; border-radius: 14px; padding: 5px; box-shadow: 0 2px 12px rgba(107,78,255,0.08); }
-    .biz-name { font-size: 16px; font-weight: 900; color: #6B4EFF; margin-top: 6px; text-align: center; }
-    .brand-tag { font-size: 10px; font-weight: 600; color: #9B8EC4; margin-top: 3px; text-align: center; }
-    .experience-wrap { width: 100%; margin-bottom: 14px; }
-    .experience-label { display: block; font-size: 12px; font-weight: 800; margin-bottom: 7px; }
+
+    /* ─── Business Header ─── */
+    .business-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 22px;
+      text-align: center;
+    }
+
+    .business-logo {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      background: #FFFFFF;
+      border-radius: 18px;
+      padding: 4px;
+      box-shadow: 0 4px 16px rgba(107, 78, 255, 0.12);
+      border: 1px solid #EDE8FF;
+    }
+
+    .biz-name {
+      font-size: 20px;
+      font-weight: 900;
+      color: #4B33E2;
+      margin-top: 10px;
+      letter-spacing: -0.2px;
+    }
+
+    .brand-tag {
+      font-size: 13px;
+      font-weight: 700;
+      color: #8D7EB4;
+      margin-top: 3px;
+    }
+
+    /* ─── Experience Notes ─── */
+    .experience-wrap {
+      width: 100%;
+      margin-bottom: 18px;
+    }
+
+    .experience-label {
+      display: block;
+      font-size: 15px;
+      font-weight: 800;
+      color: #2D274A;
+      margin-bottom: 8px;
+    }
+
     .experience-textarea {
-      width: 100%; min-height: 62px; max-height: 120px;
-      background: #fff; border: 1px solid #EDE8FF; border-radius: 12px;
-      padding: 11px; font-size: 12px; line-height: 1.5; color: #1a1a2e;
-      font-family: 'Nunito', sans-serif; resize: vertical; outline: none;
+      width: 100%;
+      min-height: 78px;
+      max-height: 140px;
+      background: #FFFFFF;
+      border: 1.5px solid #E4DCFF;
+      border-radius: 14px;
+      padding: 12px 14px;
+      /* 16px on mobile prevents iOS Safari auto-zooming */
+      font-size: 16px;
+      line-height: 1.5;
+      color: #1A1A2E;
+      font-family: inherit;
+      resize: vertical;
+      outline: none;
+      box-shadow: 0 2px 10px rgba(107, 78, 255, 0.04);
+      transition: border-color .15s ease, box-shadow .15s ease;
     }
-    .experience-textarea:focus { border-color: #6B4EFF; }
-    .experience-hint { font-size: 9px; font-weight: 600; color: #9B8EC4; margin-top: 5px; line-height: 1.4; }
 
-    .stars { display: flex; gap: 8px; margin-bottom: 5px; }
+    .experience-textarea:focus {
+      border-color: #6B4EFF;
+      box-shadow: 0 0 0 3px rgba(107, 78, 255, 0.15);
+    }
+
+    .experience-hint {
+      font-size: 12px;
+      font-weight: 600;
+      color: #8D7EB4;
+      margin-top: 6px;
+      line-height: 1.45;
+      padding: 0 2px;
+    }
+
+    .quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 10px;
+    }
+
+    .quick-chip {
+      border: 1.5px solid #E4DCFF;
+      background: #FFFFFF;
+      color: #4B33E2;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: background .15s ease, border-color .15s ease, transform .1s ease;
+    }
+
+    .quick-chip:active {
+      transform: scale(0.95);
+    }
+
+    .quick-chip.active {
+      background: #6B4EFF;
+      border-color: #6B4EFF;
+      color: #FFFFFF;
+    }
+
+    /* ─── Star Rating ─── */
+    .stars {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 6px;
+      justify-content: center;
+    }
+
     .star {
-      border: 0; background: transparent; padding: 0; font-size: 32px; cursor: pointer;
-      color: #DDD8F5;
-      transition: color .12s, transform .1s;
-      user-select: none; -webkit-tap-highlight-color: transparent; line-height: 1;
+      border: 0;
+      background: transparent;
+      padding: 4px;
+      font-size: 38px;
+      cursor: pointer;
+      color: #DDD4F5;
+      transition: color .15s ease, transform .12s ease;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    .star.active { color: #F0A500; }
-    .star:active { transform: scale(0.88); }
-    .star:disabled { cursor: wait; }
-    .star-hint { font-size: 10px; font-weight: 700; color: #9B8EC4; margin-bottom: 15px; min-height: 14px; text-align: center; }
 
-    .ai-thinking { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 28px; }
-    .dots { display: flex; gap: 6px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #6B4EFF; animation: bounce 1.2s infinite ease-in-out; }
+    .star.active {
+      color: #FFB300;
+    }
+
+    .star:active {
+      transform: scale(0.86);
+    }
+
+    .star:disabled {
+      cursor: wait;
+    }
+
+    .star-hint {
+      font-size: 13px;
+      font-weight: 800;
+      color: #6B4EFF;
+      margin-bottom: 18px;
+      min-height: 18px;
+      text-align: center;
+    }
+
+    /* ─── AI Thinking Indicator ─── */
+    .ai-thinking {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin: 14px 0 26px;
+    }
+
+    .dots {
+      display: flex;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #6B4EFF;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+
     .dot:nth-child(2) { animation-delay: .2s; }
     .dot:nth-child(3) { animation-delay: .4s; }
-    @keyframes bounce { 0%,80%,100% { transform:scale(0.6); opacity:.4; } 40% { transform:scale(1); opacity:1; } }
-    .thinking-text { font-size: 13px; font-weight: 700; color: #6B4EFF; }
 
-    .cards-wrap { width: 100%; display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; animation: fadeUp .25s ease; }
-    .draft-title { font-size: 10px; font-weight: 700; color: #645b7a; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.5); opacity: 0.35; }
+      40% { transform: scale(1.1); opacity: 1; }
+    }
+
+    .thinking-text {
+      font-size: 15px;
+      font-weight: 800;
+      color: #5838E6;
+    }
+
+    /* ─── Draft Cards Horizontal Scroll ─── */
+    .cards-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+      animation: fadeUp .25s ease-out;
+    }
+
+    .draft-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 0 4px;
+    }
+
+    .draft-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #332B52;
+    }
+
+    .draft-count {
+      font-size: 12px;
+      font-weight: 700;
+      color: #7B68B8;
+      background: #EAE3FF;
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
     .cards-scroll {
-      display: flex; gap: 12px;
-      overflow-x: auto; padding: 2px 0 6px;
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding: 6px 2px 14px;
       scroll-snap-type: x mandatory;
       -webkit-overflow-scrolling: touch;
     }
-    .cards-scroll::-webkit-scrollbar { height: 0; }
-    .draft-count { font-size: 9px; text-align: center; color: #9B8EC4; }
+
+    .cards-scroll::-webkit-scrollbar {
+      height: 4px;
+    }
+
+    .cards-scroll::-webkit-scrollbar-thumb {
+      background: #D9CEF7;
+      border-radius: 4px;
+    }
+
     .review-card {
-      min-width: 240px; max-width: 240px; min-height: 110px; flex-shrink: 0; scroll-snap-align: start;
-      background: #fff; border: 1px solid #EDE8FF; border-radius: 13px;
-      padding: 12px; font-size: 12px; line-height: 1.6; font-weight: 700;
-      color: #1a1a2e; cursor: pointer;
-      transition: border-color .12s, transform .1s;
-      box-shadow: 0 2px 12px rgba(107,78,255,0.06);
+      width: min(310px, calc(100vw - 48px));
+      min-width: min(310px, calc(100vw - 48px));
+      max-width: min(310px, calc(100vw - 48px));
+      min-height: 130px;
+      flex-shrink: 0;
+      scroll-snap-align: start;
+      background: #FFFFFF;
+      border: 1.5px solid #EDE7FF;
+      border-radius: 16px;
+      padding: 14px 15px;
+      font-size: 14px;
+      line-height: 1.65;
+      font-weight: 600;
+      color: #24223A;
+      cursor: pointer;
+      transition: border-color .15s ease, transform .12s ease, box-shadow .15s ease;
+      box-shadow: 0 4px 14px rgba(107, 78, 255, 0.05);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
-    .review-card:active { transform: scale(0.97); }
-    .review-card.selected { border: 2px solid #8067FF; background: #FCFAFF; }
-    .review-card:disabled { cursor: default; }
-    .card-tap { display: block; margin-top: 6px; font-size: 9px; font-weight: 800; color: #6B4EFF; }
 
-    .textarea-wrap { width: 100%; margin-bottom: 14px; }
+    .review-card:active {
+      transform: scale(0.98);
+    }
+
+    .review-card.selected {
+      border: 2px solid #6B4EFF;
+      background: #FAF8FF;
+      box-shadow: 0 6px 18px rgba(107, 78, 255, 0.12);
+    }
+
+    .card-tap {
+      display: inline-block;
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 800;
+      color: #6B4EFF;
+      align-self: flex-end;
+    }
+
+    /* ─── Selected Review Textarea ─── */
+    .textarea-wrap {
+      width: 100%;
+      margin-bottom: 16px;
+      animation: fadeUp .2s ease-out;
+    }
+
+    .editor-label {
+      display: block;
+      font-size: 14px;
+      font-weight: 800;
+      color: #332B52;
+      margin-bottom: 6px;
+    }
+
     .review-textarea {
-      width: 100%; min-height: 150px; max-height: 50vh; overflow-y: auto;
-      background: #fff; border: 1px solid #EDE8FF; border-radius: 12px;
-      padding: 11px; font-size: 11px; line-height: 1.5; font-weight: 600;
-      color: #1a1a2e; font-family: 'Nunito', sans-serif;
-      resize: none; outline: none; transition: border-color .15s;
-      box-shadow: 0 2px 12px rgba(107,78,255,0.06);
+      width: 100%;
+      min-height: 150px;
+      max-height: 48vh;
+      overflow-y: auto;
+      background: #FFFFFF;
+      border: 1.5px solid #E4DCFF;
+      border-radius: 14px;
+      padding: 14px;
+      /* 16px font prevents mobile zooming */
+      font-size: 16px;
+      line-height: 1.6;
+      font-weight: 600;
+      color: #1A1A2E;
+      font-family: inherit;
+      resize: none;
+      outline: none;
+      box-shadow: 0 2px 12px rgba(107, 78, 255, 0.05);
+      transition: border-color .15s ease, box-shadow .15s ease;
     }
-    .review-textarea:focus { border-color: #6B4EFF; }
-    .review-textarea:read-only { background: #FDFCFF; }
 
-    .submit-btn {
-      width: 100%; padding: 12px; background: #6B4EFF; border: none;
-      border-radius: 12px; font-size: 12px; font-weight: 900; color: #fff;
-      cursor: pointer; letter-spacing: 0.2px;
-      box-shadow: 0 4px 20px rgba(107,78,255,0.3);
-      transition: opacity .15s, transform .1s; margin-bottom: 10px;
-    } 
-    .submit-btn:active { transform: scale(0.97); opacity: 0.9; }
-    .submit-btn:disabled { cursor: not-allowed; opacity: .55; }
+    .review-textarea:focus {
+      border-color: #6B4EFF;
+      box-shadow: 0 0 0 3px rgba(107, 78, 255, 0.15);
+    }
 
+    /* ─── Platform Sheet ─── */
     .platform-sheet {
-      width: 100%; background: #fff; border-radius: 14px;
-      border: 1px solid #EDE8FF; padding: 12px;
-      display: flex; flex-direction: column; gap: 14px;
-      box-shadow: 0 4px 24px rgba(107,78,255,0.08);
-      animation: slideUp .25s ease;
+      width: 100%;
+      background: #FFFFFF;
+      border-radius: 18px;
+      border: 1.5px solid #EDE7FF;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 8px 26px rgba(107, 78, 255, 0.08);
+      animation: slideUp .25s ease-out;
+      margin-bottom: 14px;
     }
-    .platform-title { font-size: 11px; font-weight: 900; }
-    .platform-sub   { font-size: 9px; color: #9B8EC4; font-weight: 700; margin-top: -9px; }
-    .platform-grid  { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .platform-btn {
-      background: #F5F0FF; border: 1px solid #EDE8FF; border-radius: 10px;
-      padding: 9px 5px; display: flex; align-items: center; justify-content: center; gap: 5px;
-      cursor: pointer; font-size: 10px; font-weight: 800; color: #1a1a2e; text-decoration: none;
-      font-family: 'Nunito', sans-serif; transition: border-color .12s, opacity .12s;
-    }
-    .platform-btn:hover { border-color: #6B4EFF; }
-    .platform-btn:active { transform: scale(0.96); }
-    .platform-btn.selected { border: 2px solid #6B4EFF; background: #EDE8FF; color: #6B4EFF; }
-    .platform-btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; pointer-events: none; }
-    .picon { font-size: 13px; }
-    .new-review-btn { width: 100%; border: 0; background: transparent; color: #6B4EFF; font: 800 10px 'Nunito', sans-serif; cursor: pointer; padding: 3px; }
 
-    .toast {
-      position: fixed; bottom: 28px; left: 50%;
-      transform: translateX(-50%) translateY(70px);
-      background: #2DB87A; color: #fff; padding: 12px 24px;
-      border-radius: 40px; font-size: 13px; font-weight: 800;
-      white-space: nowrap; opacity: 0; pointer-events: none; z-index: 100;
-      transition: transform .3s cubic-bezier(.34,1.56,.64,1), opacity .3s;
+    .platform-header {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
-    .toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    .platform-title {
+      font-size: 15px;
+      font-weight: 900;
+      color: #241E42;
+    }
+
+    .platform-sub {
+      font-size: 13px;
+      color: #7B6FA6;
+      font-weight: 700;
+    }
+
+    .platform-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .platform-btn {
+      background: #F8F5FF;
+      border: 1.5px solid #E8E0FF;
+      border-radius: 12px;
+      min-height: 48px;
+      padding: 8px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 800;
+      color: #241E42;
+      text-decoration: none;
+      font-family: inherit;
+      transition: border-color .15s ease, background .15s ease, transform .1s ease;
+    }
+
+    .platform-btn:active {
+      transform: scale(0.96);
+    }
+
+    .platform-btn.selected {
+      border: 2px solid #6B4EFF;
+      background: #EDE6FF;
+      color: #4B33E2;
+    }
+
+    .platform-btn[aria-disabled="true"] {
+      opacity: .45;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .picon {
+      font-size: 16px;
+    }
+
+    /* ─── Submit & Action Buttons ─── */
+    .submit-btn {
+      width: 100%;
+      min-height: 50px;
+      padding: 14px;
+      background: #6B4EFF;
+      border: none;
+      border-radius: 14px;
+      font-size: 16px;
+      font-weight: 900;
+      color: #FFFFFF;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+      box-shadow: 0 6px 20px rgba(107, 78, 255, 0.32);
+      transition: opacity .15s ease, transform .1s ease, background .15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .submit-btn:active {
+      transform: scale(0.98);
+      opacity: 0.92;
+    }
+
+    .submit-btn:disabled {
+      cursor: not-allowed;
+      opacity: .5;
+      box-shadow: none;
+    }
+
+    .new-review-btn {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: #6B4EFF;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 10px 4px;
+      text-align: center;
+      transition: opacity .15s;
+    }
+
+    .new-review-btn:active {
+      opacity: 0.7;
+    }
+
+    /* ─── Feedback & Messages ─── */
+    .toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: #1BB372;
+      color: #FFFFFF;
+      padding: 13px 24px;
+      border-radius: 40px;
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 100;
+      box-shadow: 0 8px 24px rgba(27, 179, 114, 0.3);
+      transition: transform .3s cubic-bezier(.34, 1.56, .64, 1), opacity .3s ease;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
 
     .error-msg {
-      font-size: 13px; font-weight: 700; color: #E8622A;
-      text-align: center; margin-bottom: 12px;
-    }
-    .details-msg {
-      width: 100%; padding: 12px 14px;
-      border: 1px solid #DCD3FF; border-radius: 12px;
-      background: #FCFAFF; color: #51418A;
-      font-size: 14px; font-weight: 700; line-height: 1.55;
-      text-align: center; margin-bottom: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #E24A22;
+      background: #FFF2EE;
+      border: 1px solid #FFD3C7;
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: center;
+      margin-bottom: 14px;
+      line-height: 1.5;
+      width: 100%;
     }
 
-    @keyframes fadeUp  { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
-    @keyframes slideUp { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
-    .hidden { display: none !important; }
+    .details-msg {
+      width: 100%;
+      padding: 14px 16px;
+      border: 1.5px solid #D7CAFF;
+      border-radius: 14px;
+      background: #FAF8FF;
+      color: #49339E;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.55;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ─── Mobile Viewport Fine-Tuning ─── */
     @media (max-width: 480px) {
-      .biz-name { font-size: 18px; }
-      .brand-tag,
-      .experience-hint,
-      .star-hint,
-      .draft-count,
-      .card-tap,
-      .platform-sub,
-      .new-review-btn { font-size: 12px; }
-      .experience-label,
-      .experience-textarea,
-      .draft-title,
-      .review-textarea,
-      .platform-btn { font-size: 14px; }
-      .review-card {
-        width: min(280px, calc(100vw - 64px));
-        min-width: min(280px, calc(100vw - 64px));
-        max-width: min(280px, calc(100vw - 64px));
-        min-height: 120px;
-        font-size: 13px;
-        line-height: 1.7;
+      .wrapper {
+        padding: 22px 16px 50px;
       }
-      .submit-btn,
-      .platform-title,
-      .error-msg,
-      .details-msg,
-      .thinking-text { font-size: 15px; }
+      .biz-name {
+        font-size: 19px;
+      }
+      .star {
+        font-size: 36px;
+      }
+      .experience-label {
+        font-size: 14px;
+      }
+      .review-card {
+        width: min(290px, calc(100vw - 42px));
+        min-width: min(290px, calc(100vw - 42px));
+        max-width: min(290px, calc(100vw - 42px));
+        font-size: 14px;
+        line-height: 1.65;
+      }
+      .submit-btn {
+        font-size: 15px;
+      }
     }
   </style>
 </head>
@@ -182,18 +590,26 @@
 <div class="wrapper">
 
   <div class="business-head">
-    <img class="business-logo" id="bizLogo" src="465615789_848662040684569_2552862254939855198_n.jpg" alt="Cafe TFC & Restro logo"/>
+    <img class="business-logo" id="bizLogo" src="465615789_848662040684569_2552862254939855198_n.jpg" alt="Cafe TFC &amp; Restro logo"/>
     <div class="biz-name" id="bizName">Cafe TFC &amp; Restro</div>
     <div class="brand-tag">Food · Coffee · Good Vibes</div>
   </div>
 
   <div class="experience-wrap">
-    <label class="experience-label" for="experienceText">What stood out during your visit?</label>
-    <textarea class="experience-textarea" id="experienceText" maxlength="1000" placeholder="Food, staff, or anything you remember…"></textarea>
-    <div class="experience-hint">AI drafts from your notes. Edit anything that doesn't match your visit.</div>
+    <label class="experience-label" for="experienceText">What stood out? (2–3 words is enough)</label>
+    <textarea class="experience-textarea" id="experienceText" maxlength="1000" placeholder="e.g. food and staff, khana mast tha, अच्छा खाना..."></textarea>
+    <div class="experience-hint">Write in English, Hinglish, Hindi, or any language — reviews match your language.</div>
+    <div class="quick-chips" id="quickChips" role="group" aria-label="Quick visit tags">
+      <button class="quick-chip" type="button" data-tag="food and staff">Food &amp; staff</button>
+      <button class="quick-chip" type="button" data-tag="cold coffee">Cold coffee</button>
+      <button class="quick-chip" type="button" data-tag="good ambiance">Good ambiance</button>
+      <button class="quick-chip" type="button" data-tag="friendly staff">Friendly staff</button>
+      <button class="quick-chip" type="button" data-tag="value for money">Value for money</button>
+      <button class="quick-chip" type="button" data-tag="slow service">Slow service</button>
+    </div>
   </div>
 
-  <div class="stars" id="stars">
+  <div class="stars" id="stars" role="group" aria-label="Rating">
     <button class="star" type="button" data-val="1" aria-label="1 star">★</button>
     <button class="star" type="button" data-val="2" aria-label="2 stars">★</button>
     <button class="star" type="button" data-val="3" aria-label="3 stars">★</button>
@@ -202,54 +618,66 @@
   </div>
   <div class="star-hint" id="starHint">Choose a rating</div>
 
+  <div class="error-msg hidden" id="errorMsg"></div>
+  <div class="details-msg hidden" id="detailsMsg"></div>
+
   <div class="ai-thinking hidden" id="aiThinking">
     <div class="dots">
-      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
+      <div class="dot"></div>
     </div>
-    <div class="thinking-text">ReviewAI is thinking…</div>
+    <div class="thinking-text">Writing your authentic reviews…</div>
   </div>
 
-  <div class="error-msg hidden" id="errorMsg">Something went wrong. Please try again.</div>
-  <div class="details-msg hidden" id="detailsMsg" role="status" aria-live="polite"></div>
-
   <div class="cards-wrap hidden" id="cardsWrap">
-    <div class="draft-title">Choose a draft and edit it to match your visit.</div>
+    <div class="draft-header">
+      <div class="draft-title">Pick your favorite draft:</div>
+      <div class="draft-count" id="draftCount">30 drafts</div>
+    </div>
     <div class="cards-scroll" id="cardsScroll"></div>
-    <div class="draft-count" id="draftCount"></div>
   </div>
 
   <div class="textarea-wrap hidden" id="textareaWrap">
-    <textarea class="review-textarea" id="reviewText" placeholder="Tap a review above or write your own…"></textarea>
+    <label class="editor-label" for="reviewText">Review to copy (tap to edit):</label>
+    <textarea class="review-textarea" id="reviewText" placeholder="Tap a review card above or type your own…"></textarea>
   </div>
 
   <div class="platform-sheet hidden" id="platformSheet">
-    <div class="platform-title">Where to post?</div>
-    <div class="platform-sub" id="platformSub">Choose one platform to continue.</div>
+    <div class="platform-header">
+      <div class="platform-title">Tap to copy &amp; open platform:</div>
+      <div class="platform-sub" id="platformSub">Tap Google, Justdial, or Instagram — your review copies automatically.</div>
+    </div>
     <div class="platform-grid" id="platformGrid"></div>
-    <button class="submit-btn" id="submitBtn" type="button" onclick="handleSubmit()" disabled>Copy &amp; Submit →</button>
-    <button class="new-review-btn hidden" id="newReviewBtn" type="button" onclick="startNewReview()">Start another review</button>
+    <button class="submit-btn hidden" id="submitBtn" type="button" onclick="handleSubmit()" disabled>
+      <span id="submitBtnLabel">Copy &amp; Open Again</span>
+      <span>→</span>
+    </button>
+    <button class="new-review-btn hidden" id="newReviewBtn" type="button">Start another review</button>
   </div>
 
 </div>
-<div class="toast" id="toast">✅ Copied! Paste &amp; submit</div>
+<div class="toast" id="toast">  Copied! Paste &amp; submit</div>
 
 <script>
-  // ─── Config ───────────────────────────────────────────────
-  // Production me apna backend URL daalo
-  const API_BASE = "http://localhost:8000";
+  // ─── Environment & Config ──────────────────────────────────
+  // Auto-resolves backend URL in local development vs production deployment
+  const API_BASE = (window.location.protocol.startsWith("http") && !window.location.host.includes("localhost") && !window.location.host.includes("127.0.0.1"))
+    ? window.location.origin
+    : "http://localhost:8000";
 
   const BUSINESS = {
     name: "Cafe TFC & Restro",
     location: "Rajpur, Barwani, MP",
     type: "Cafe & Restaurant",
     platforms: {
-      google: "https://search.google.com/local/writereview?placeid=ChIJV1BbUQcHYjkRXxOS0ivv70Q",
+      google: "https://search.google.com/local/writereview?placeid=ChIJV1BbUQAHYjkRXxOS1isP79Q",
       justdial: "https://www.justdial.com/Barwani/Cafe-Tfc-Restro-Rajpur/9999P7290-7290-241028204040-A4Q9_BZDET",
       instagram: "https://www.instagram.com/cafe_tfc_and_restro/"
     }
   };
 
-  const STAR_HINTS = ["", "Very poor", "Needs work", "Average", "Good", "Excellent"];
+  const STAR_HINTS = ["", "1 ★ Very poor", "2 ★ Needs work", "3 ★ Average", "4 ★ Good experience", "5 ★ Excellent!"];
 
   const platformGrid = document.getElementById("platformGrid");
   const experienceText = document.getElementById("experienceText");
@@ -278,12 +706,18 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "platform-btn";
-    btn.innerHTML = `<span class="picon">${PLATFORM_ICONS[key]}</span>${PLATFORM_LABELS[key]}`;
+    btn.innerHTML = `<span class="picon">${PLATFORM_ICONS[key] || "🌐"}</span><span>${PLATFORM_LABELS[key] || key}</span>`;
     btn.dataset.platform = key;
     btn.setAttribute("aria-disabled", "false");
     btn.addEventListener("click", () => openPlatform(key));
     platformGrid.appendChild(btn);
   });
+
+  function vibrate(ms = 15) {
+    if ("vibrate" in navigator) {
+      try { navigator.vibrate(ms); } catch (e) {}
+    }
+  }
 
   function highlight(v) {
     starEls.forEach((star) => {
@@ -319,31 +753,75 @@
     });
     newReviewBtn.disabled = isSubmitting;
     document.getElementById("platformSub").textContent = selectedPlatform
-      ? `${PLATFORM_LABELS[selectedPlatform]} selected · ready to copy`
-      : "Choose one platform to continue.";
+      ? `✅ Copied for ${PLATFORM_LABELS[selectedPlatform]} — paste your review and submit.`
+      : "Tap Google, Justdial, or Instagram — your review copies automatically.";
+    const submitLabel = document.getElementById("submitBtnLabel");
+    if (submitLabel) {
+      submitLabel.textContent = selectedPlatform
+        ? `Copy & Open ${PLATFORM_LABELS[selectedPlatform]} Again`
+        : "Copy & Open Again";
+    }
     submitBtn.disabled = isSubmitting || !hasSelectedDraft || !selectedPlatform || !reviewText.value.trim();
   }
 
-  function showToast(message = "✅ Copied! Paste & submit") {
+  function showToast(message = "✅ Copied! Opening platform…") {
     toast.textContent = message;
     toast.classList.add("show");
-    setTimeout(() => toast.classList.remove("show"), 2600);
+    setTimeout(() => toast.classList.remove("show"), 2800);
   }
 
   function validateExperience() {
     if (!experienceText.value.trim()) {
-      showError("Please tell us what stood out during your visit before rating.");
+      showError("Please type 2–3 words or tap a quick tag before rating.");
       experienceText.focus();
       return false;
     }
     return true;
   }
 
+  const quickChipEls = [...document.querySelectorAll(".quick-chip")];
+  function syncQuickChips() {
+    const parts = experienceText.value
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    quickChipEls.forEach((chip) => {
+      const tag = chip.dataset.tag.toLowerCase();
+      chip.classList.toggle("active", parts.includes(tag));
+    });
+  }
+
+  quickChipEls.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (isSubmitting || isRequestInFlight) return;
+      vibrate(10);
+      const tag = chip.dataset.tag;
+      const parts = experienceText.value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const existingIdx = parts.findIndex((p) => p.toLowerCase() === tag.toLowerCase());
+      if (existingIdx >= 0) {
+        parts.splice(existingIdx, 1);
+      } else {
+        parts.push(tag);
+      }
+      experienceText.value = parts.join(", ");
+      syncQuickChips();
+      hideError();
+    });
+  });
+
+  experienceText.addEventListener("input", syncQuickChips);
+
   starEls.forEach((star) => {
-    star.addEventListener("mouseenter", () => highlight(Number(star.dataset.val)));
+    star.addEventListener("mouseenter", () => {
+      if (!isRequestInFlight) highlight(Number(star.dataset.val));
+    });
     star.addEventListener("click", () => {
-      if (isSubmitting) return;
+      if (isSubmitting || isRequestInFlight) return;
       if (!validateExperience()) return;
+      vibrate(20);
       rating = Number(star.dataset.val);
       highlight(rating);
       starHint.textContent = STAR_HINTS[rating];
@@ -382,24 +860,13 @@
           experience: experienceText.value.trim(),
           rating,
           count: 30,
-          language: "english"
+          language: "auto"
         })
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.detail || `Request failed (HTTP ${res.status})`);
-      }
-
-      if (data.status === "needs_more_details") {
-        hide("aiThinking");
-        hide("cardsWrap");
-        hide("textareaWrap");
-        hide("submitBtn");
-        hide("platformSheet");
-        const prompt = data.message || "To write an authentic review, add one or two specific details about your visit.";
-        showDetails(`${prompt} Add a detail in the note above, then tap your star rating again to try.`);
-        return;
       }
 
       if (!data.reviews || !Array.isArray(data.reviews) || data.reviews.length === 0) {
@@ -409,6 +876,9 @@
       hide("aiThinking");
       renderCards(data.reviews);
       show("textareaWrap");
+      setTimeout(() => {
+        document.getElementById("cardsWrap")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 100);
     } catch (err) {
       hide("aiThinking");
       hide("detailsMsg");
@@ -427,8 +897,15 @@
     reviews.forEach((text) => {
       const card = document.createElement("div");
       card.className = "review-card";
-      card.innerHTML = `"${text}"<span class="card-tap">Use this →</span>`;
+      const body = document.createElement("div");
+      body.textContent = `"${text}"`;
+      const tap = document.createElement("span");
+      tap.className = "card-tap";
+      tap.textContent = "Use this draft →";
+      card.appendChild(body);
+      card.appendChild(tap);
       card.addEventListener("click", () => {
+        vibrate(15);
         document.querySelectorAll(".review-card").forEach((item) => item.classList.remove("selected"));
         card.classList.add("selected");
         hasSelectedDraft = true;
@@ -436,24 +913,28 @@
         resizeReviewEditor();
         show("textareaWrap");
         show("platformSheet");
-        show("submitBtn");
         updatePlatformState();
+        setTimeout(() => {
+          document.getElementById("platformSheet")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 150);
       });
       scroll.appendChild(card);
     });
 
-    document.getElementById("draftCount").textContent = `${reviews.length} draft options`;
+    document.getElementById("draftCount").textContent = `${reviews.length} drafts`;
     show("cardsWrap");
   }
 
   function resizeReviewEditor() {
     reviewText.style.height = "auto";
-    reviewText.style.height = `${Math.min(reviewText.scrollHeight, window.innerHeight * 0.5)}px`;
+    reviewText.style.height = `${Math.min(reviewText.scrollHeight, window.innerHeight * 0.48)}px`;
   }
 
   async function handleSubmit() {
     const text = reviewText.value.trim();
     if (!hasSelectedDraft || !selectedPlatform || !text) {
+      platformLocked = false;
+      updatePlatformState();
       showError("Choose a review draft and platform before submitting.");
       reviewText.focus();
       return;
@@ -461,34 +942,40 @@
 
     hideError();
     const destination = BUSINESS.platforms[selectedPlatform];
-    const platformWindow = window.open("about:blank", "_blank");
-    if (!platformWindow) {
-      showError("Allow pop-ups for this page, then try again.");
-      return;
-    }
-
     isSubmitting = true;
     updatePlatformState();
     try {
-      try {
-        await copyText(text);
-      } catch (err) {
-        platformWindow.close();
+      let copied = fallbackCopy(text);
+      if (navigator.clipboard && window.isSecureContext) {
+        if (copied) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        } else {
+          try {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } catch (err) {
+            console.error("Clipboard API copy failed:", err);
+          }
+        }
+      }
+
+      if (!copied) {
+        platformLocked = false;
         showError("Could not copy the review. Please allow clipboard access and try again.");
-        console.error("Review copy failed:", err);
         return;
       }
 
-      try {
-        platformWindow.opener = null;
-        platformWindow.location.replace(destination);
-        showToast(`✅ Copied! Opening ${PLATFORM_LABELS[selectedPlatform]}…`);
-        newReviewBtn.classList.remove("hidden");
-      } catch (err) {
-        platformWindow.close();
-        showError("The review was copied, but the selected platform could not be opened.");
-        console.error("Platform opening failed:", err);
+      vibrate(30);
+      const platformWindow = window.open(destination, "_blank", "noopener,noreferrer");
+      if (!platformWindow) {
+        platformLocked = false;
+        showError("Allow pop-ups for this page, then tap the platform again.");
+        return;
       }
+
+      showToast(`✅ Copied! Opening ${PLATFORM_LABELS[selectedPlatform]}…`);
+      show("submitBtn");
+      newReviewBtn.classList.remove("hidden");
     } finally {
       isSubmitting = false;
       updatePlatformState();
@@ -497,10 +984,16 @@
 
   function openPlatform(key) {
     if (isSubmitting || !hasSelectedDraft || platformLocked || !BUSINESS.platforms[key]) return;
-
+    if (!reviewText.value.trim()) {
+      showError("Please enter or pick a review draft before opening a platform.");
+      reviewText.focus();
+      return;
+    }
+    vibrate(15);
     selectedPlatform = key;
     platformLocked = true;
     updatePlatformState();
+    handleSubmit();
   }
 
   function startNewReview() {
@@ -511,6 +1004,7 @@
     platformLocked = false;
     isRequestInFlight = false;
     experienceText.value = "";
+    syncQuickChips();
     reviewText.value = "";
     starHint.textContent = "Choose a rating";
     highlight(0);
@@ -524,27 +1018,25 @@
     updatePlatformState();
     experienceText.focus();
     newReviewBtn.classList.add("hidden");
-  }
-
-  function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(text).catch((clipboardError) => {
-        if (fallbackCopy(text)) return;
-        throw clipboardError;
-      });
-    }
-    if (!fallbackCopy(text)) {
-      throw new Error("Clipboard copy failed");
-    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function fallbackCopy(text) {
     const ta = document.createElement("textarea");
     ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    ta.style.left = "0";
+    ta.style.top = "0";
     document.body.appendChild(ta);
+    ta.focus();
     ta.select();
+    ta.setSelectionRange(0, text.length);
     try {
       return document.execCommand("copy");
+    } catch (err) {
+      return false;
     } finally {
       document.body.removeChild(ta);
     }
@@ -565,7 +1057,6 @@
 
   updatePlatformState();
   newReviewBtn.addEventListener("click", startNewReview);
-  newReviewBtn.classList.remove("hidden");
 </script>
 </body>
 </html>

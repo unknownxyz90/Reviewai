@@ -1,4 +1,6 @@
 import json
+import os
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,6 +11,19 @@ import main
 
 
 class ReviewGenerationModelTests(unittest.TestCase):
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self._orig_used_file = main.USED_REVIEWS_FILE
+        main.USED_REVIEWS_FILE = os.path.join(self._tmpdir.name, "used_reviews.json")
+        main._used_review_hashes.clear()
+        main._used_review_hash_set.clear()
+
+    def tearDown(self):
+        main.USED_REVIEWS_FILE = self._orig_used_file
+        main._used_review_hashes.clear()
+        main._used_review_hash_set.clear()
+        main._load_used_reviews()
+        self._tmpdir.cleanup()
     def test_generates_thirty_ready_reviews_from_short_notes_with_restaurant_context(self):
         reviews = [
             " ".join(f"review{index}word{word}" for word in range(50))
@@ -384,6 +399,61 @@ class ReviewGenerationModelTests(unittest.TestCase):
         self.assertEqual(blank_experience.status_code, 422)
         self.assertEqual(missing_experience.status_code, 422)
         self.assertEqual(calls, [])
+
+    def test_mark_review_used_blocks_future_generation_of_same_review(self):
+        used_draft = " ".join(f"usedword{i}" for i in range(45))
+        fresh_drafts = [
+            " ".join(f"fresh{idx}word{i}" for i in range(45))
+            for idx in range(19)
+        ]
+        all_drafts = [used_draft] + fresh_drafts
+
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(
+                    create=lambda **kwargs: SimpleNamespace(
+                        choices=[
+                            SimpleNamespace(
+                                message=SimpleNamespace(
+                                    content=json.dumps({"status": "ready", "reviews": all_drafts})
+                                )
+                            )
+                        ]
+                    )
+                )
+            )
+        )
+        api = TestClient(main.app)
+
+        mark_res = api.post(
+            "/mark-review-used",
+            json={"review": f"  {used_draft.upper()}!  ", "platform": "google"},
+        )
+        self.assertEqual(mark_res.status_code, 200)
+        self.assertEqual(mark_res.json()["status"], "ok")
+        self.assertEqual(mark_res.json()["used_count"], 1)
+
+        with patch.object(main, "client", fake_client):
+            gen_res = api.post(
+                "/generate-reviews",
+                json={
+                    "business_name": "Cafe TFC & Restro",
+                    "location": "Rajpur, Barwani, MP",
+                    "business_type": "Cafe & Restaurant",
+                    "experience": "food and staff",
+                    "rating": 5,
+                    "count": 20,
+                },
+            )
+
+        self.assertEqual(gen_res.status_code, 200)
+        returned_reviews = gen_res.json()["reviews"]
+        self.assertEqual(len(returned_reviews), 19)
+        self.assertNotIn(used_draft, returned_reviews)
+
+    def test_mark_review_used_rejects_blank_review(self):
+        res = TestClient(main.app).post("/mark-review-used", json={"review": "   "})
+        self.assertEqual(res.status_code, 422)
 
 
 if __name__ == "__main__":

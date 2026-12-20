@@ -3,11 +3,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 from groq import AsyncGroq, Groq
+import hashlib
 import inspect
 import json
 import logging
 import os
+import random
 import re
+import threading
 import time
 from collections import defaultdict
 from dotenv import load_dotenv
@@ -77,8 +80,70 @@ def is_rate_limited(ip: str) -> bool:
 # ─── Restaurant Context Store ─────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 RESTAURANT_DATA_FILE = os.path.join(BASE_DIR, "restaurant_data.json")
+USED_REVIEWS_FILE = os.path.join(BASE_DIR, "used_reviews.json")
+MAX_STORED_USED_REVIEWS = 5000
 MIN_REVIEW_WORDS = 40
 MAX_REVIEW_WORDS = 80
+
+_used_reviews_lock = threading.Lock()
+_used_review_hashes: list[str] = []
+_used_review_hash_set: set[str] = set()
+
+
+def _normalize_review_hash(text: str) -> str:
+    """Compute a stable SHA-256 hash for review text ignoring case, spacing, and punctuation."""
+    cleaned = re.sub(r"[^\w\s]", " ", (text or "").lower())
+    normalized = " ".join(cleaned.split())
+    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _load_used_reviews() -> None:
+    """Load persisted used-review hashes into memory on startup."""
+    global _used_review_hashes, _used_review_hash_set
+    if not os.path.exists(USED_REVIEWS_FILE):
+        return
+    try:
+        with open(USED_REVIEWS_FILE, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, list):
+            unique = []
+            seen = set()
+            for item in data[-MAX_STORED_USED_REVIEWS:]:
+                if isinstance(item, str) and item and item not in seen:
+                    seen.add(item)
+                    unique.append(item)
+            _used_review_hashes = unique
+            _used_review_hash_set = seen
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Could not load used_reviews.json: %s", exc)
+
+
+def mark_review_used(review_text: str) -> int:
+    """Record a posted/copied review hash so future generations never repeat it."""
+    review_hash = _normalize_review_hash(review_text)
+    with _used_reviews_lock:
+        if review_hash not in _used_review_hash_set:
+            _used_review_hashes.append(review_hash)
+            _used_review_hash_set.add(review_hash)
+            if len(_used_review_hashes) > MAX_STORED_USED_REVIEWS:
+                removed = _used_review_hashes.pop(0)
+                _used_review_hash_set.discard(removed)
+            try:
+                with open(USED_REVIEWS_FILE, "w", encoding="utf-8") as fh:
+                    json.dump(_used_review_hashes, fh)
+            except OSError as exc:
+                logger.warning("Could not persist used_reviews.json: %s", exc)
+        return len(_used_review_hashes)
+
+
+def is_review_used(review_text: str) -> bool:
+    """Return True if a review matches a previously used review."""
+    review_hash = _normalize_review_hash(review_text)
+    with _used_reviews_lock:
+        return review_hash in _used_review_hash_set
+
+
+_load_used_reviews()
 
 def load_restaurant_context(business_name: str = "") -> str:
     """Fetch stored restaurant profile and previous review summaries for prompt grounding."""
@@ -150,6 +215,22 @@ class ReviewResponse(BaseModel):
     language: str
     message: str | None = None
 
+class MarkUsedRequest(BaseModel):
+    review: str = Field(..., min_length=1, max_length=2000)
+    platform: str | None = Field(default=None)
+
+    @field_validator("review")
+    @classmethod
+    def strip_review(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Review text cannot be blank")
+        return value
+
+class MarkUsedResponse(BaseModel):
+    status: str
+    used_count: int
+
 # ─── Helpers ──────────────────────────────────────────────────
 LANG_MAP = {
     "english":  "English",
@@ -192,9 +273,19 @@ def resolve_language(experience: str, requested_language: str) -> tuple[str, str
     )
 
 
+VARIATION_ANGLES = (
+    "Lead with what stood out first, then mention the overall vibe naturally.",
+    "Write in a warm, everyday conversational style as if recommending to a friend.",
+    "Keep sentences crisp and direct, focusing on the dining experience and atmosphere.",
+    "Start with the visit context in Rajpur and weave in the specific highlight naturally.",
+    "Highlight how the visit felt overall while staying strictly faithful to the short note.",
+)
+
+
 def build_prompt(req: ReviewRequest) -> str:
     _, lang_instruction = resolve_language(req.experience, req.language)
     restaurant_context = load_restaurant_context(req.business_name)
+    variation_angle = random.choice(VARIATION_ANGLES)
 
     star_guidance = {
         1: "Sound strongly disappointed, highlighting what went wrong based on the customer's note without exaggerating unrelated areas.",
@@ -229,7 +320,7 @@ Rules:
 - Never contradict the customer's note or {req.rating}-star rating (if the note mentions a negative like "slow service", reflect that clearly and do not praise fast service).
 - Do not invent specific staff names, fake prices, or personal events.
 - Count words as whitespace-separated tokens and keep every draft strictly between {MIN_REVIEW_WORDS} and {MAX_REVIEW_WORDS} words.
-- Vary opening lines, phrasing, and emphasis across all {req.count} drafts.
+- Vary opening lines, phrasing, and emphasis across all {req.count} drafts. {variation_angle}
 - Use simple, natural human language without corporate clichés, hashtags, or emojis.
 
 Respond ONLY with one JSON object:
@@ -254,6 +345,11 @@ def logo():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+@app.post("/mark-review-used", response_model=MarkUsedResponse)
+def mark_used_endpoint(req: MarkUsedRequest):
+    used_count = mark_review_used(req.review)
+    return MarkUsedResponse(status="ok", used_count=used_count)
 
 def _build_completion_kwargs(model_name: str, req: ReviewRequest) -> dict:
     """Build Groq chat completion kwargs, lowering reasoning overhead on gpt-oss models."""
@@ -309,12 +405,27 @@ def _extract_valid_reviews(raw: str, requested_count: int) -> list[str]:
     if requested_count <= 5:
         if len(reviews) != requested_count or len(valid_reviews) != requested_count:
             raise ValueError("Model returned an invalid review list")
-        return valid_reviews
 
-    min_acceptable = max(5, int(requested_count * 0.6))
-    if len(valid_reviews) < min_acceptable:
-        raise ValueError("Model returned too few valid reviews")
-    return valid_reviews[:requested_count]
+    fresh_reviews = []
+    seen_hashes = set()
+    for item in valid_reviews:
+        item_hash = _normalize_review_hash(item)
+        if item_hash in seen_hashes or is_review_used(item):
+            continue
+        seen_hashes.add(item_hash)
+        fresh_reviews.append(item)
+
+    if requested_count <= 5:
+        if not fresh_reviews:
+            raise ValueError("All generated reviews were already used")
+        return fresh_reviews
+
+    min_acceptable = max(5, int(requested_count * 0.5))
+    if len(fresh_reviews) < min_acceptable:
+        raise ValueError("Model returned too few fresh valid reviews")
+
+    random.shuffle(fresh_reviews)
+    return fresh_reviews[:requested_count]
 
 
 @app.post("/generate-reviews", response_model=ReviewResponse)

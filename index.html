@@ -724,6 +724,7 @@
 
   let rating = 0;
   let hasSelectedDraft = false;
+  let selectedDraftText = "";
   let selectedPlatform = null;
   let platformLocked = false;
   let isRequestInFlight = false;
@@ -869,6 +870,7 @@
 
     isRequestInFlight = true;
     hasSelectedDraft = false;
+    selectedDraftText = "";
     selectedPlatform = null;
     platformLocked = false;
     updatePlatformState();
@@ -941,6 +943,7 @@
         document.querySelectorAll(".review-card").forEach((item) => item.classList.remove("selected"));
         card.classList.add("selected");
         hasSelectedDraft = true;
+        selectedDraftText = text;
         reviewText.value = text;
         resizeReviewEditor();
         show("textareaWrap");
@@ -998,6 +1001,10 @@
       }
 
       vibrate(30);
+      markReviewAsUsed(text, selectedPlatform);
+      if (selectedDraftText && selectedDraftText.trim() !== text) {
+        markReviewAsUsed(selectedDraftText, selectedPlatform);
+      }
       const platformWindow = window.open(destination, "_blank", "noopener,noreferrer");
       if (!platformWindow) {
         platformLocked = false;
@@ -1028,10 +1035,21 @@
     handleSubmit();
   }
 
+  function markReviewAsUsed(review, platform) {
+    if (!review || !review.trim()) return;
+    fetch(`${API_BASE}/mark-review-used`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ review: review.trim(), platform }),
+      keepalive: true
+    }).catch(() => {});
+  }
+
   function startNewReview() {
     if (isSubmitting) return;
     rating = 0;
     hasSelectedDraft = false;
+    selectedDraftText = "";
     selectedPlatform = null;
     platformLocked = false;
     isRequestInFlight = false;
